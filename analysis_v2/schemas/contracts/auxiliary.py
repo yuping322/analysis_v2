@@ -122,11 +122,6 @@ TABLES = [
 
 OPERATIONS = [
     OperationDef(
-        method="get_below_net_asset_stat",
-        route_category="auxiliary",
-        skip_cache=False,
-    ),
-    OperationDef(
         method="get_new_high_low_stat",
         route_category="auxiliary",
         skip_cache=False,

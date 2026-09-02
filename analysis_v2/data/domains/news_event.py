@@ -1,8 +1,14 @@
 """新闻事件域的例外——`get_industry_news_sentiment`/`get_concept_sentiment`
-按 industry/concept 语义列过滤（`TableDef.storage_entity_col` 为历史遗留的
-`symbol`，与这两张表实际列不符，见 schemas/contracts/news_event.py），照抄旧
-`data/storage.py` 对应方法的语义而不是依赖通用 default reader 的 entity
-过滤（P5 读取切换，2026-08-06）。
+按 industry/concept 语义列过滤，照抄旧 `data/storage.py` 对应方法的语义而
+不是依赖通用 default reader 的 entity 过滤（P5 读取切换，2026-08-06）。
+
+2026-09-02 补记：这两张表的 `TableDef.storage_entity_col` 曾经是历史遗留
+默认值 `"symbol"`，与两张表实际列（无 symbol，实体是 industry/concept）
+不符（见 docs/design/table_contract_dispatch_consolidation_20260902.md
+B3）；已在 schemas/contracts/news_event.py 改成 `None`。这里的覆盖继续
+保留——不是因为 entity 过滤需要它了，是因为通用 `_default_reader` 的排序
+去重方向（升序 + 按主键去重）跟这里的 `order_by=["date DESC"]`（不去重）
+不同，删掉覆盖会改变返回顺序，留给后续单独裁决。
 
 `get_interactive_qa`/`get_news_data`/`get_policy_news`/`get_realtime_hot`/
 `get_realtime_news`/`get_market_anomalies`/`get_new_high_low_stat` 不在这

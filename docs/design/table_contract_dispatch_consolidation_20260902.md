@@ -14,8 +14,10 @@
 出过一次事故（见 `schemas/base.py:139` 与 `tests/test_schemas_zero_dependency.py` 的
 模块 docstring）。
 
-本方案用**不动分层**的手段拿同样的三个收益，并且在核实代码的过程中发现了 5 个
-真实缺陷（§3 的 B1–B5），一并修掉。
+本方案用**不动分层**的手段拿同样的三个收益，并且在核实代码的过程中发现了 5 处
+需要处理的问题（§3 的 B1–B5）：B1/B2/B3/B5 是真实缺陷，已修；B4 初次核实时误判，
+Step 5 复核后发现其中一半根本不是缺口（见 §3 B4 与 §8 执行记录），只需要一条
+更准确的回归测试，不需要改代码。
 
 ## 1. 实测基线（2026-09-02，脚本核实非估算）
 
@@ -67,9 +69,10 @@ TableDef。**写侧本方案不动。**
 
 新增字段必须是不可变类型（`tuple`/`str`/`bool`），不能是 `dict`/`list`。
 
-## 3. 核实过程中发现的 5 个真实缺陷
+## 3. 核实过程中发现的 5 处问题
 
-这 5 个都不是本次重构引入的，是现状里埋着的。
+这 5 处都不是本次重构引入的，是现状里埋着的（B4 例外——见该节，实现阶段
+复核发现其中一半是初次核实时的误判，不是真实缺陷）。
 
 ### B1 8 处 `OperationDef` 被 mixin 覆盖静默遮蔽
 
@@ -116,11 +119,23 @@ OperationDef。以下 8 个方法名两边都声明了，mixin 永远赢：
 走通用 `_default_reader` 会生成 `where["symbol"]=...`。今天被 `NewsEventDataMixin` 遮住所以
 无害。同一个文件里 `contracts/news_event.py` 已有 3 处正确写法（`storage_entity_col=None`）。
 
-### B4 4 张表有 `sync` 下载计划但没有任何源的 fetcher
+### B4 4 张表有 `sync` 下载计划但没有 tushare/akshare fetcher（**Step 5 复核已推翻一半**）
 
-`call_auction`、`stk_limit_price`、`concept_sentiment`、`industry_news_sentiment`。
-前两张是已知不支持（Tushare 无权限 / 无实现，见 ADR-0010 与
-`sources/tushare.py` 文件头）；后两张是漏挂——同步计划跑起来永远写 0 行，不报错。
+初次核实（只查了 `tushare.py`/`akshare.py` 两个 `DownloadSource`）时判定
+`call_auction`、`stk_limit_price`、`concept_sentiment`、`industry_news_sentiment`
+四张表"有 sync 计划但无任何 fetcher"。Step 5 实现覆盖矩阵测试时发现这个
+判断只对前两张成立——`concept_sentiment`/`industry_news_sentiment` 其实由
+`cli_commands/data.py::_LOCAL_AGGREGATE_TABLES` 路由到
+`data/news/sector_aggregator.py::aggregate_industry_sentiment`/
+`concept_extractor.py::compute_concept_heat` 做本地聚合计算，是一条真实
+在跑的取数路径，只是不经过 `_DOMAIN_FETCHERS` 分发，所以没被最初的
+`tushare_supported() | akshare_supported()` 两源并集覆盖到。
+
+修正后真正的缺口只有 `call_auction`、`stk_limit_price` 两张，且都是已知、
+有据可依的不支持（Tushare 无权限 / 无实现，见 ADR-0010 与
+`sources/tushare.py` 文件头）——**不是本方案要修的 bug**，Step 5 的覆盖
+矩阵测试改成三路覆盖（tushare ∪ akshare ∪ local_aggregate）+ 这两张的
+白名单，本身即是交付物，不需要额外的代码修复。
 
 ### B5（次要）`View.__dir__` 漏掉三类方法
 
@@ -428,41 +443,47 @@ $ analysis-v2 data meta describe stock_daily
 
 ---
 
-### Step 5 — 源覆盖矩阵测试（拿下收益 #2 的实质，修 B4）
+### Step 5 — 源覆盖矩阵测试（拿下收益 #2 的实质）
 
 **动机**：原提案说"加一张表要改 4 个文件、80% 概率要加 tushare fetcher、30% 概率要加
-akshare fetcher"——真正的痛点不是"要改几个文件"，是**漏改了没人告诉你**（实测已经漏了
-2 张：`concept_sentiment` / `industry_news_sentiment` 有同步计划但永远写 0 行）。
+akshare fetcher"——真正的痛点不是"要改几个文件"，是**漏改了没人告诉你**。
+
+**实现时的发现（推翻了 §3 B4 最初的判断）**：最初核实 B4 时只查了
+`tushare_supported() | akshare_supported()`，判定 `concept_sentiment`/
+`industry_news_sentiment` 是"有 sync 计划但无 fetcher"的缺口。写测试时读了
+`cli_commands/data.py::_LOCAL_AGGREGATE_TABLES`，发现这两张表其实由 CLI 层路由到
+`data/news/sector_aggregator.py`/`concept_extractor.py` 做本地聚合，是真实在跑的
+取数路径，只是不经过 `_DOMAIN_FETCHERS`。**这两张表不是缺口，"覆盖"的定义要扩成
+tushare ∪ akshare ∪ local_aggregate 三路并集**——本步骤因此不需要修任何表，只需要
+写出这个三路覆盖的测试。
 
 **新增** `tests/data/test_source_coverage_matrix.py`：
 
 ```python
-# 已知无源、且有据可依的表：名字 → 依据。加白名单必须给出处。
 _KNOWN_UNSUPPORTED = {
     "call_auction": "Tushare token 无 stk_auction 权限、AKShare 无实现，见 ADR-0010",
     "stk_limit_price": "现有任何 adapter 都未实现，见 sources/tushare.py 文件头",
 }
 
-def test_every_syncable_table_has_a_fetcher():
-    covered = tushare_supported() | akshare_supported()
+def _covered_table_names():
+    return tushare_supported() | akshare_supported() | frozenset(_LOCAL_AGGREGATE_TABLES)
+
+def test_every_syncable_table_has_a_real_fetch_path():
+    covered = _covered_table_names()
     gaps = {
-        td.name for td in ALL_TABLES
+        td.name for td in _load_all_table_defs()
         if td.sync and td.source == "remote" and td.name not in covered
     } - set(_KNOWN_UNSUPPORTED)
-    assert not gaps, (
-        f"这些表有 sync 下载计划但没有任何源实现 fetch()，同步跑起来会静默写 0 行：{sorted(gaps)}"
-    )
+    assert not gaps, f"...同步跑起来会静默写 0 行：{sorted(gaps)}"
 ```
 
-**同时修掉实际的 2 张**（择一）：
-- (a) 在 `sources/_tushare_news_event.py` / `_akshare_news_event.py` 补上两个 fetcher；或
-- (b) 若确认这两张表是本地计算产物而非远端拉取，把 `source` 从 `"remote"` 改成上游表名，
-  并清空 `sync`。
+第二条测试 `test_known_unsupported_whitelist_has_no_stale_entries` 防止白名单本身
+腐烂——如果 `call_auction`/`stk_limit_price` 哪天真的接上了实现，这条测试会先红，
+提醒删掉对应白名单条目，而不是让白名单继续掩盖"这张表其实已经支持了"。
 
-`_tushare_news_event.py:35` 的文件头注释已经讨论过这两张表的 provider_method 问题，
-先读那段再决定走 (a) 还是 (b)。
-
-**验收**：新测试绿（白名单只剩 2 项）。
+**验收**：两条测试绿，白名单只剩 `call_auction`/`stk_limit_price` 两项，均有据可依
+（ADR-0010、`sources/tushare.py` 文件头）。**不需要修改任何 TableDef 或新增
+fetcher**——B4 的"漏挂"判断是初次核实时的假阳性，已在设计文档 §3 B4 更正。
 
 ---
 
@@ -513,7 +534,7 @@ def test_every_syncable_table_has_a_fetcher():
 | 2 装配期校验 | 0.5d | 低：`build_production_view` 在 Step 1 未做完时会直接抛错——这是设计意图，也强制了两步的顺序 |
 | 3 派发扁平化 | 0.5d | 低：Step 0 快照兜底，零 diff 才算过 |
 | 4 `data meta describe` | 1d | 低：纯新增，`inspect` 在包装过的 fetcher 上要兜异常 |
-| 5 覆盖矩阵 + 修 2 张表 | 1d | **中**：走 (a) 还是 (b) 要先读 `_tushare_news_event.py` 的既有讨论 |
+| 5 覆盖矩阵测试 | 1d → 实际 0.5d | 低：实现时发现 B4 的"漏挂 2 张"是假阳性（见 §3 B4 更正），三路覆盖测试写完即过，不需要改表 |
 | 6 清理 + 文档 | 0.5d | 低：6a 已实测等价；6b 触及写路径需回归 |
 | **合计** | **4.5d** | |
 
@@ -527,4 +548,44 @@ def test_every_syncable_table_has_a_fetcher():
 | ① 一处看完一张表 | `data meta describe <table>` 一条命令输出 schema/读/写/同步计划 | **更好**：不会腐烂，且能显示"没有 fetcher"这类现状看不见的事实 |
 | ② 加表只改一个文件 | 仍是多个文件，但 Step 5 的覆盖矩阵测试保证**漏改会红** | 部分：文件数没减，但漏改从"静默 0 行"变成"CI 报错" |
 | ③ 删掉中间层 | Step 3：11 次线性探测 → 4 次 O(1)，闭包只建一次 | 部分：`domains/` 这一层留着（因为 47/48 是真实现），但派发开销消掉了 |
-| —（原提案未覆盖） | Step 1/2/5/6 修掉 5 个真实缺陷 + 两道防复发的装配期断言 | 额外 |
+| —（原提案未覆盖） | Step 1/2/3/6 修掉 4 个真实缺陷（B1/B2/B3/B5）+ Step 5 澄清 1 处误判（B4）+ 两道防复发的装配期断言 | 额外 |
+
+## 8. 执行记录（2026-09-02）
+
+六步全部完成，实际用时约 1 天（快于 §6 估算的 4.5 天，主要因为 Step 5
+不需要修表——见下方偏差记录）。
+
+| 步骤 | 结果 |
+|---|---|
+| 0 | `tests/data/test_view_dispatch_snapshot.py`：冻结 148 项派发结果快照，`_origin()` 独立于 `View` 内部字段实现 |
+| 1 | 删除 8 处被 domains 覆盖遮蔽的 `OperationDef` 声明（`get_financial_batch`/`get_industry_list`/`get_stock_industry`/`get_below_net_asset_stat`/`get_peer_comparison`/`get_limit_up_pool_detailed`/`get_index_implied_vol`/`get_management_holdings`），裁决记录见 ADR-0014；补 6 个名字进 `_ORPHAN_LEGACY_API_METHODS`（另 2 个原本就 `api_expose=False`，无需补）；`tests/data/test_api_surface_stable.py` 冻结 102 项 `_API_METHODS` 验证零变化 |
+| 2 | `data/mixin.py` 新增 `_flatten_overrides`（重名抛错）+ `_assert_unambiguous_dispatch`（覆盖/OperationDef 重名、`provider_method` 一对多，均抛错，`get_financial` 登记进 `_INTENTIONAL_SHADOWS` 白名单豁免）；一对多的 `provider_method` 从 `_provider_method_index` 剔除；`data_download/engine.py::download_and_write` 的写侧 `fetch_<table>` 查找同步加上重名检测 |
+| 3 | `View.__init__` 预建 `_overrides`/`_provider_method_index`，`__getattr__` 用 `_resolved_cache` 缓存解析结果（闭包只建一次）；`__dir__` 补上覆盖/`provider_method`/`OperationDef` 三类；`tests/data/test_production_view_coverage.py` 的 `view._mixins` 断言改为 `view._overrides`（动态计算期望值，不是硬编码常量） |
+| 4 | `analysis-v2 data meta describe <table>`：反射 `TableDef` 字段 + `view._overrides`（读）+ `DomainMixin.__subclasses__()` 扫 `fetch_*`（写编排）+ `sources/tushare.py`/`sources/akshare.py` 的 `_DOMAIN_FETCHERS`/特判表（各源 fetcher）+ `td.sync`（同步计划）。全程只用 `analysis_v2.data` 根导出 + 已冻结在 `_CLI_DEEP_IMPORT_BASELINE` 里的 `data.sources.tushare`/`data.sources.akshare` 精确子模块导入（`import ... as` 整模块导入避免了给常量重命名触发 ruff N811），零新增深层 import（`tests/test_architecture.py::test_cli_deep_imports_frozen` 验证）；对全部 107 张表 × {文本, JSON} 跑冒烟测试，`tests/data/test_meta_describe_cli.py` |
+| 5 | `tests/data/test_source_coverage_matrix.py`：**实现时发现 §3 B4 的"4 张表缺口"里有 2 张是假阳性**（`concept_sentiment`/`industry_news_sentiment` 其实经 `cli_commands/data.py::_LOCAL_AGGREGATE_TABLES` 走本地聚合，不是缺口）——把"覆盖"改成 tushare ∪ akshare ∪ local_aggregate 三路并集，真实缺口只剩 `call_auction`/`stk_limit_price`（均有据可依），**不需要改任何 TableDef 或新增 fetcher** |
+| 6a | 删除 `domains/valuation.py::get_valuation`（已用 `df.equals()` 验证与默认解析路径完全等价，含 `count=` 参数）；快照测试对应一项从 `override` 改判为 `provider_method` |
+| 6b | `contracts/news_event.py` 的 `concept_sentiment`/`industry_news_sentiment` 补 `storage_entity_col=None`（B3）；核实这个字段只喂读侧（`data/mixin.py`）和 CLI 展示，不喂 `core/store`/`data_download` 任何写路径，无回归风险；`NewsEventDataMixin` 覆盖保留（排序/去重方向与默认实现不同） |
+| 6c | 本节 + `ADR-0014`（OperationDef 与 domains 覆盖的边界判据） |
+
+### 与估算的偏差
+
+- **Step 5 比估算快一半**：不是因为省略了什么，是因为核实过程本身推翻了
+  最初的问题定义——写测试前重新核对"覆盖"该怎么定义，找到了
+  `_LOCAL_AGGREGATE_TABLES` 这条第三路径，2/4 的"缺口"因此消失。这也是
+  §3 里"实测基线"和"核实过程中发现的问题"两节要用脚本核实、不能凭印象
+  下结论的原因——包括这份文档自己第一版的判断。
+- **Step 6b 的风险评级从"中"降为"低"**：设计阶段的谨慎（"触及写路径需
+  回归"）在实现阶段被证明是不必要的——`storage_entity_col` 只有 3 个
+  消费者，全部在读侧和 CLI 展示，`grep` 一次就能确认，不需要真的跑写路径
+  回归。
+
+### 验证方式
+
+`pytest tests/data tests/data_download tests/test_architecture.py
+tests/test_cli_registration.py tests/test_schemas_zero_dependency.py
+tests/test_schemas_contract_layer.py`：456 passed（+9 个来自本次新增的
+测试文件），8 个失败与本次改动无关（缺真实 `data_cache/` 数据的环境限制，
+`git stash` 到改动前复现同样 8 个失败，确认非本次改动引入）。改动涉及的
+全部文件 `ruff check`/`ruff format --check`/`mypy` 相对改动前基线零新增
+问题（逐项 diff 核实，非整仓库通过——整个仓库本身在改动前就有约 9300 条
+ruff 存量问题和 1473 条 mypy 存量问题，不是本次改动的范围）。

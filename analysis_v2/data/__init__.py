@@ -201,6 +201,18 @@ from ..schemas.base import resolve_route_method as _method_for_table
 # P6 期间补齐了真正的 OperationDef 声明，从这个列表移除，见 P6 执行记录）。
 # 注意 get_fund_share 原声明 api_expose=False，不进 _API_METHODS——照抄这个
 # 差异，不是遗漏。
+#
+# 2026-09-02 起并入 6 个同类：get_below_net_asset_stat/get_index_implied_vol/
+# get_management_holdings/get_peer_comparison/get_industry_list/
+# get_stock_industry。这 6 个原来同时是 domains/ 的 mixin 覆盖和
+# OperationDef 声明——mixin 永远赢，OperationDef 声明是死的，且这类"被
+# mixin 遮蔽的 OperationDef"正是 get_esg_rating 曾经静默返回空结果的那个
+# bug 的同型存量（见 domains/unimplemented.py 模块 docstring）。裁决见
+# docs/design/table_contract_dispatch_consolidation_20260902.md Step 1：
+# 读本地表的方法（get_industry_list/get_stock_industry）和从未真正实现过
+# 的方法（其余 4 个）都不满足 OperationDef"没有本地表意义、每次调用都
+# 联网"的判据，删掉 OperationDef 声明、保留 mixin，行为零变更；用这个
+# 列表补住它们从 _API_METHODS 消失的名字。
 _ORPHAN_LEGACY_API_METHODS = frozenset(
     {
         "get_dividend_plan",
@@ -209,6 +221,12 @@ _ORPHAN_LEGACY_API_METHODS = frozenset(
         "is_available",
         "get_sector_fund_flow",
         "get_stock_hk_daily",
+        "get_below_net_asset_stat",
+        "get_index_implied_vol",
+        "get_management_holdings",
+        "get_peer_comparison",
+        "get_industry_list",
+        "get_stock_industry",
     }
 )
 

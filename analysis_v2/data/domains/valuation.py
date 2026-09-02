@@ -1,8 +1,13 @@
-"""估值域的例外——方法名不等于表名的历史遗留：调用方一律叫
-`get_valuation`，实际读的是 `stock_valuation` 表（`get_stock_valuation`
-才是 TableDef 名字派生出的默认方法名）。`stock_valuation` 的主键
-`[symbol, date]` 本身完全符合通用 default reader 的形状，这里不重新实现
-where/去重/日期索引，只是把名字接上。
+"""估值域的例外。
+
+`get_valuation`（历史遗留：调用方一律叫 `get_valuation`，实际读的是
+`stock_valuation` 表）已于 2026-09-02 删除——`stock_valuation.
+provider_method="get_valuation"` 且没有第二张表共用这个名字（唯一对应），
+`View._provider_method_index` 的兜底解析本来就会把 `get_valuation` 直接
+路由到通用 `_default_reader(stock_valuation)`，这里的覆盖只是把默认解析
+路径重新实现了一遍、结果完全等价（2026-09-02 实测 `df.equals()` 为
+True，含 `count=` 参数），是可证明的死代码。见
+docs/design/table_contract_dispatch_consolidation_20260902.md Step 6a。
 
 见 docs/design/data_v2_and_data_download_v2_20260803.md §2.2、§6.1。
 """
@@ -11,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from ..mixin import DomainMixin, _default_reader, _index_code_variants
+from ..mixin import DomainMixin, _index_code_variants
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -19,21 +24,6 @@ if TYPE_CHECKING:
 
 class ValuationDataMixin(DomainMixin):
     """估值域的例外。"""
-
-    def get_valuation(
-        self: Any,
-        symbol: str | list[str] | None = None,
-        start_date: str | None = None,
-        end_date: str | None = None,
-        count: int | None = None,
-        **kwargs: Any,
-    ) -> pd.DataFrame:
-        from ...schemas.contracts.valuation import TABLES
-
-        td = next(t for t in TABLES if t.name == "stock_valuation")
-        return _default_reader(td)(
-            self, symbol, start_date, end_date, count=count, **kwargs
-        )
 
     def get_index_valuation(
         self: Any,

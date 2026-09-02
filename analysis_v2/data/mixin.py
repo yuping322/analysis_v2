@@ -4,7 +4,23 @@
 `TableDef` 里描述一次；本文件不重新定义表结构，也不维护表名列表。
 `domains/<domain>.py` 只放默认装配覆盖不了的例外（自定义 `get_<table>`）。
 
-见 docs/design/data_v2_and_data_download_v2_20260803.md §3。
+见 docs/design/data_v2_and_data_download_v2_20260803.md §3、
+docs/design/table_contract_dispatch_consolidation_20260902.md（2026-09-02
+派发收敛：装配期歧义校验 + 解析结果缓存）。
+
+`View.__getattr__` 按四段顺序解析 `get_*` 方法名，谁先命中谁赢：
+  1. `_overrides`——domains/<domain>.py 里 mixin 类体的同名方法
+     （`_flatten_overrides` 在装配时摊平，重名直接抛错，不再是运行时
+     线性探测取第一个）
+  2. `TableDef.name` 直配——`get_<table.name>`
+  3. `_provider_method_index`——`TableDef.provider_method` 的兜底解析，
+     仅当该 provider_method 唯一对应一张表时才登记（一对多的名字，如三张
+     financial 表共用的 get_financial，必须落在第 1 段的显式覆盖里，
+     不进这个兜底索引，见 `_INTENTIONAL_SHADOWS`）
+  4. `_operation_defs`——没有本地表意义、原样转发给 `live_source` 的方法
+`_assert_unambiguous_dispatch` 在装配时校验第 1 段与第 4 段不重叠、
+第 3 段内部不重复，把"查找顺序前面的段悄悄赢了、后面的声明变成死代码"
+这类问题从运行时隐患变成装配期报错。
 
 依赖边界：本文件只依赖 `..core.store` 和 `..schemas.base`，不 import
 `analysis_v2.data`（那是本包要取代的旧栈，import 它会带回其 pandas +
@@ -155,6 +171,100 @@ class DomainMixin:
     mixin 类体里有同名方法就用它，没有就用默认实现。新增一张能用默认
     实现的表，这个类完全不用改。
     """
+
+
+# 有意保留的一对多重名：名字 → 理由。往这里加必须写清楚为什么这不是笔误。
+# 见 docs/design/table_contract_dispatch_consolidation_20260902.md Step 2。
+_INTENTIONAL_SHADOWS: frozenset[str] = frozenset(
+    {
+        "get_financial",  # financial_income/balance/cashflow 三张表共用
+        # provider_method="get_financial"，由 FinancialDataMixin.get_financial
+        # 按 table= 参数在运行时分派到其中一张——真实的一对多，不是笔误。
+        # 通用三参 _default_reader 无法表达"选哪张表"，所以这个名字必须
+        # 由 domains/ 的显式覆盖处理，不能进 _provider_method_index 兜底
+        # （兜底解析是先到先得，会静默取到 financial_balance，见
+        # 2026-09-02 实测：View._provider_method_index["get_financial"]
+        # 在没有 FinancialDataMixin 覆盖时会静默解析到 financial_balance
+        # 而不是 financial_income）。
+    }
+)
+
+
+def _flatten_overrides(mixins: Sequence[type[DomainMixin]]) -> dict[str, Any]:
+    """把多个 mixin 类体的 `get_*` 方法摊平成一张表，重名直接抛错。
+
+    旧实现是 `View.__getattr__` 里对 `self._mixins` 做线性探测、取第一个
+    命中的类——静默先到先得，重名是无声的行为丢失（且从未发生过，实测
+    跨 11 个 mixin 类零重名，见设计文档 Step 0 的基线）。摊平成字典既是
+    把探测从 O(mixins 数) 降到 O(1)，也是把"重名"从可能的隐患变成装配期
+    立即报错。
+
+    读 `cls.__dict__` 而不是 `getattr`，是为了保持与旧 `__getattr__` 完全
+    一致的绑定语义：`UnimplementedDataMixin` 里 `get_xxx = _empty` 是普通
+    函数、`get_supported_markets` 是 staticmethod 对象，两者都要靠调用点的
+    `.__get__(self)` 完成绑定，`getattr(cls, name)` 会提前绑定成 unbound
+    形式，改变语义。
+    """
+    out: dict[str, Any] = {}
+    owner: dict[str, str] = {}
+    for cls in mixins:
+        for name, fn in cls.__dict__.items():
+            if not name.startswith("get_"):
+                continue
+            if name in out and owner[name] != cls.__name__:
+                msg = (
+                    f"{name!r} 在 {owner[name]} 和 {cls.__name__} 里都有定义。"
+                    f"domains/ 覆盖必须唯一——旧实现是静默取第一个，任何一次"
+                    f"重名都是无声的行为丢失。"
+                )
+                raise ValueError(msg)
+            out[name] = fn
+            owner[name] = cls.__name__
+    return out
+
+
+def _assert_unambiguous_dispatch(
+    table_defs: Sequence[TableDef],
+    overrides: dict[str, Any],
+    operation_defs: dict[str, OperationDef],
+) -> None:
+    """装配期校验：同一个方法名不能同时被两套独立的派发机制声明。
+
+    两条真实历史事故都是这个模式："查找顺序里排在前面的那段悄悄赢了，
+    排在后面的声明变成死代码"：
+    - `get_esg_rating` 曾被 `UnimplementedDataMixin` 的空壳抢先命中，永远
+      拿到空结果而不是真实数据（见 domains/unimplemented.py 模块 docstring）；
+    - 2026-09-02 复核发现同型的 8 处存量（见设计文档 Step 1），已裁决删除
+      对应的 `OperationDef` 声明——本函数把"不能再发生"钉成装配期断言。
+    """
+    problems: list[str] = []
+
+    for name in sorted(set(overrides) & set(operation_defs)):
+        if name in _INTENTIONAL_SHADOWS:
+            continue
+        problems.append(
+            f"{name!r} 同时是 domains/ 覆盖和 OperationDef 声明——mixin 永远赢，"
+            f"OperationDef 声明是死的（这正是 get_esg_rating 曾经静默返回空"
+            f"结果的那个 bug 的同型重现）。裁决：要么删掉 OperationDef 声明，"
+            f"要么删掉 domains/ 里的覆盖。"
+        )
+
+    by_pm: dict[str, list[str]] = {}
+    for td in table_defs:
+        pm = resolve_provider_method(td)
+        if pm:
+            by_pm.setdefault(pm, []).append(td.name)
+    for pm, names in sorted(by_pm.items()):
+        if len(names) > 1 and pm not in _INTENTIONAL_SHADOWS:
+            problems.append(
+                f"provider_method={pm!r} 被 {len(names)} 张表共用"
+                f"（{', '.join(sorted(names))}）——兜底解析是先到先得，会"
+                f"静默取到其中任意一张。要么给这个名字加 domains/ 覆盖并"
+                f"登记进 _INTENTIONAL_SHADOWS，要么改掉重复的 provider_method。"
+            )
+
+    if problems:
+        raise ValueError("View 装配存在歧义派发：\n  " + "\n  ".join(problems))
 
 
 def _build_entity_where(entity_col: str, symbol: str | Sequence[str]) -> Any:
@@ -406,50 +516,79 @@ class View:
         operation_defs: Iterable[OperationDef] = (),
         live_source: LiveSource | None = None,
     ) -> None:
+        # 必须最先赋值：__getattr__ 在 __init__ 完成之前就可能被触发
+        # （比如被 pickle/copy 探测 `__reduce__` 之类的 dunder），读到
+        # 这个属性时它必须已经存在，否则会递归回 __getattr__ 本身。
+        self._resolved_cache: dict[str, Any] = {}
         self._table_defs: dict[str, TableDef] = {td.name: td for td in table_defs}
         self.manager = manager
-        self._mixins = tuple(mixins)
         self._live_source = live_source
+        self._overrides = _flatten_overrides(mixins)
         # provider_method（TableDef.provider_method 或其派生值）→ TableDef。
         # 旧栈 `storage.py::_auto_generate_storage_readers` 就是按这个名字
         # 装配方法，不是按 `get_<table.name>` 字符串拼接——两者只在多数表上
         # 碰巧一致（如 adj_factor → get_adj_factor），但不总是（如
         # north_holdings 表的 provider_method 是 get_north_money_holdings）。
-        # `__getattr__` 先按表名匹配（历史行为，保留），查不到再查这张表，
+        # `__getattr__` 先查 domains 覆盖（历史行为，保留），查不到再查表名，
         # 兜底同一批默认三参形状的表。
-        self._provider_method_index: dict[str, TableDef] = {}
+        _pm_tables: dict[str, list[TableDef]] = {}
         for td in self._table_defs.values():
             pm = resolve_provider_method(td)
-            if pm and pm not in self._provider_method_index:
-                self._provider_method_index[pm] = td
+            if pm:
+                _pm_tables.setdefault(pm, []).append(td)
+        # 一对多的 provider_method（如三张 financial 表共用 get_financial）
+        # 不进兜底索引：通用三参 reader 无法表达"选哪张表"，这类名字必须由
+        # domains/ 的显式覆盖处理。剔掉之后，覆盖一旦被删就是清晰的
+        # AttributeError，不是静默解析到列表里任意一张（见 _INTENTIONAL_SHADOWS
+        # 的 get_financial 注释与 2026-09-02 的实测）。
+        self._provider_method_index: dict[str, TableDef] = {
+            pm: tds[0] for pm, tds in _pm_tables.items() if len(tds) == 1
+        }
         # 没有本地表意义的方法（实时新闻/热度榜等）——method 名 → OperationDef。
         # 不需要为每个方法手写转发壳子，见 _operation_live_reader。
         self._operation_defs: dict[str, OperationDef] = {
             op.method: op for op in operation_defs
         }
+        _assert_unambiguous_dispatch(
+            list(self._table_defs.values()), self._overrides, self._operation_defs
+        )
+
+    def _resolve(self, name: str) -> Any:
+        """四段查找，顺序与旧 `__getattr__` 完全一致，只是从"每次调用都线性
+        扫描 11 个 mixin 类 + 现造一个新闭包"变成字典查找——`_reader_for(td)`
+        本身仍然每次重新生成闭包，但只在缓存未命中（即每个方法名第一次被
+        访问）时才调用一次，见 `__getattr__` 里的 `_resolved_cache`。
+        """
+        override = self._overrides.get(name)
+        if override is not None:
+            return override
+        table_name = name[len("get_") :]
+        td = self._table_defs.get(table_name) or self._provider_method_index.get(name)
+        if td is not None:
+            return _reader_for(td)
+        op = self._operation_defs.get(name)
+        if op is not None:
+            return _operation_live_reader(op)
+        raise AttributeError(name)
 
     def __getattr__(self, name: str) -> Any:
         if not name.startswith("get_"):
             raise AttributeError(name)
-        # mixin 覆盖先查——`get_valuation`/`get_financial` 这类方法名不等于
-        # 任何 TableDef.name（`get_<name>` 派生规则套不上，见
-        # domains/valuation.py、domains/financial.py），要是先按 TableDef
-        # 查找会在查到 override 之前就因为查不到表名而抛 AttributeError。
-        for mixin_cls in self._mixins:
-            override = mixin_cls.__dict__.get(name)
-            if override is not None:
-                return override.__get__(self)
-        table_name = name[len("get_") :]
-        td = self._table_defs.get(table_name) or self._provider_method_index.get(name)
-        if td is not None:
-            return _reader_for(td).__get__(self)
-        op = self._operation_defs.get(name)
-        if op is not None:
-            return _operation_live_reader(op).__get__(self)
-        raise AttributeError(name)
+        fn = self._resolved_cache.get(name)
+        if fn is None:
+            fn = self._resolved_cache[name] = self._resolve(name)
+        return fn.__get__(self)
 
     def __dir__(self) -> list[str]:
-        return [*super().__dir__(), *(f"get_{name}" for name in self._table_defs)]
+        return sorted(
+            {
+                *super().__dir__(),
+                *self._overrides,
+                *(f"get_{name}" for name in self._table_defs),
+                *self._provider_method_index,
+                *self._operation_defs,
+            }
+        )
 
 
 def _cache_tables_registry(table_defs: Iterable[TableDef]) -> TableRegistry:

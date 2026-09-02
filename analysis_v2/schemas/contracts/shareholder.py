@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from analysis_v2.schemas.base import OperationDef, SyncSpec, TableDef
+from analysis_v2.schemas.base import SyncSpec, TableDef
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -184,13 +184,5 @@ TABLES = [
         frequency="quarterly",
         priority="P2",
         transform=_fill_shareholder_rank,
-    ),
-]
-
-OPERATIONS = [
-    OperationDef(
-        method="get_management_holdings",
-        route_category="auxiliary",
-        skip_cache=False,
     ),
 ]

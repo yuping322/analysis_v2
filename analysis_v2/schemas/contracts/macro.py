@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from analysis_v2.schemas.base import OperationDef, SyncSpec, TableDef
+from analysis_v2.schemas.base import SyncSpec, TableDef
 
 TABLES = [
     TableDef(
@@ -318,13 +318,5 @@ TABLES = [
         priority="P2",
         storage_entity_col=None,
         custom_storage=True,
-    ),
-]
-
-OPERATIONS = [
-    OperationDef(
-        method="get_index_implied_vol",
-        route_category="auxiliary",
-        skip_cache=False,
     ),
 ]

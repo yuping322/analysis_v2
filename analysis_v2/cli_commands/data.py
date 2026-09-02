@@ -2021,6 +2021,236 @@ def _cmd_fix(args: argparse.Namespace) -> int:
     return 0 if total_errors == 0 else 2
 
 
+# ── meta describe：一张表的 schema / 读实现 / 各源 fetcher / 同步计划 ──────
+#
+# 2026-09-02 新增，见
+# docs/design/table_contract_dispatch_consolidation_20260902.md Step 4。
+# 这是"一处看完一张表"这个诉求的落地方式：不是把代码搬到一起（那会破坏
+# schemas/ 的零依赖分层，见同一份设计文档 §2 C1），而是运行时反查已有的
+# TableDef/domains 覆盖/source fetcher 三份注册表——纯反射，不引入任何新
+# 数据源，输出不会因为忘记同步文档而腐烂。
+
+
+def _describe_contract_module(table_name: str) -> str | None:
+    """反查这张表的 TableDef 定义在 `schemas/contracts/` 的哪个文件里。"""
+    import importlib
+    import pkgutil
+
+    from analysis_v2.schemas import contracts
+
+    for _, module_name, _ in pkgutil.iter_modules(contracts.__path__):
+        module = importlib.import_module(f"{contracts.__name__}.{module_name}")
+        for td in getattr(module, "TABLES", []):
+            if td.name == table_name:
+                return f"contracts/{module_name}.py"
+    return None
+
+
+def _describe_source_location(fn: Any) -> str:
+    """反射拿到一个（可能是 staticmethod 的）函数定义在源码里的 file:line。"""
+    import inspect
+
+    target = fn.__func__ if isinstance(fn, staticmethod) else fn
+    try:
+        file = inspect.getsourcefile(target)
+        _, lineno = inspect.getsourcelines(target)
+    except (TypeError, OSError):
+        return "<无法定位>"
+    if file is None:
+        return "<无法定位>"
+    rel = os.path.relpath(file, PROJECT_ROOT)
+    return f"{rel}:{lineno}"
+
+
+def _describe_read_methods(td: Any, overrides: dict[str, Any]) -> list[tuple[str, str]]:
+    """这张表所有能触发读取的方法名，逐个报告是 domains 覆盖还是默认实现。"""
+    from analysis_v2.schemas.base import resolve_provider_method
+
+    names = [f"get_{td.name}"]
+    pm = resolve_provider_method(td)
+    if pm and pm not in names:
+        names.append(pm)
+    for alias in td.aliases:
+        alias_name = f"get_{alias}"
+        if alias_name not in names:
+            names.append(alias_name)
+
+    default_impl = {
+        "live": "mixin.py::_live_reader",
+        "live_cached": "mixin.py::_live_cached_reader",
+    }.get(td.access, "mixin.py::_default_reader")
+
+    lines: list[tuple[str, str]] = []
+    for name in names:
+        override = overrides.get(name)
+        if override is not None:
+            loc = _describe_source_location(override)
+            lines.append((f"view.{name}(...)", f"{loc}   [domains 覆盖]"))
+        else:
+            lines.append((f"view.{name}(...)", f"{default_impl}   [默认实现]"))
+    return lines
+
+
+def _describe_fetch_overrides() -> dict[str, Any]:
+    """`domains/` 里 `fetch_<table>` 静态方法的名字 → 函数，供 describe 展示
+    用（与 `data_download/engine.py::download_and_write` 消费的是同一批
+    方法，但那边是运行时按需线性扫描，这里一次性收集全部用于展示）。
+
+    通过公开基类 `DomainMixin`（`analysis_v2.data` 根导出）的
+    `__subclasses__()` 反射拿到全部 11 个 domain mixin 类，不 import
+    `data.production.ALL_MIXINS`——`import analysis_v2.data` 这条根导入
+    本身已经间接 import 了 `.production` 及其引用的全部 11 个 domains
+    模块（见 `data/__init__.py:105` 的 `from .production import
+    build_production_view`），子类在模块加载时就已完成注册，不需要额外的
+    深层 import（见 tests/test_architecture.py::test_cli_deep_imports_frozen）。
+    """
+    from analysis_v2.data import DomainMixin
+
+    return {
+        name: fn
+        for cls in DomainMixin.__subclasses__()
+        for name, fn in cls.__dict__.items()
+        if name.startswith("fetch_")
+    }
+
+
+def _describe_fetch_section(td: Any) -> list[str]:
+    """这张表在 domains/（写编排覆盖）和各 source（tushare/akshare）里的
+    下载实现分别在哪；`sync=()` 或没有任何 fetcher 时如实说明。"""
+    lines: list[str] = []
+
+    fetch_override = _describe_fetch_overrides().get(f"fetch_{td.name}")
+    if fetch_override is not None:
+        loc = _describe_source_location(fetch_override)
+        lines.append(f"  domains 写编排   {loc}   fetch_{td.name}")
+
+    if td.source != "remote":
+        lines.append(
+            f"  本地派生         source={td.source!r}（非远端拉取，不查 source fetcher）"
+        )
+        return lines
+
+    if not td.sync:
+        lines.append("  (无 sync 计划——不在批量下载范围内)")
+
+    # `data.sources.akshare`/`data.sources.tushare` 已经是
+    # `_CLI_DEEP_IMPORT_BASELINE`（tests/test_architecture.py）里冻结的既有
+    # 深层 import——CLI 其它命令（--list-tables/--test 等）早就直接 import
+    # 这两个具体模块，这里沿用同样的路径，不新增违规。用 `import ... as`
+    # 整模块导入（而不是 `from ... import _DOMAIN_FETCHERS as ...`）单纯是
+    # 为了不把两个模块同名的 `_DOMAIN_FETCHERS` 常量重命名成非常量风格的
+    # 名字（ruff N811）。
+    import analysis_v2.data.sources.akshare as _akshare_source
+    import analysis_v2.data.sources.tushare as _tushare_source
+
+    for src_name, domain_fetchers, special, fetch_method in (
+        (
+            "tushare",
+            _tushare_source._DOMAIN_FETCHERS,
+            _tushare_source._SPECIAL_CASED_TABLES,
+            _tushare_source.TushareSource.fetch,
+        ),
+        (
+            "akshare",
+            _akshare_source._DOMAIN_FETCHERS,
+            _akshare_source._STOCK_DAILY_SPECIAL_TABLES,
+            _akshare_source.AKShareSinaSource.fetch,
+        ),
+    ):
+        fetcher = domain_fetchers.get(td.name)
+        if fetcher is not None:
+            loc = _describe_source_location(fetcher)
+            lines.append(f"  {src_name:8s} {loc}")
+        elif td.name in special:
+            loc = _describe_source_location(fetch_method)
+            lines.append(
+                f"  {src_name:8s} {loc}   fetch() 内特判分支（不经 _DOMAIN_FETCHERS 分发）"
+            )
+        else:
+            lines.append(f"  {src_name:8s} （无）")
+    return lines
+
+
+def _cmd_meta_describe(args: argparse.Namespace) -> int:
+    """`analysis-v2 data meta describe <table>`：一处看完一张表——
+    schema/主键/分区、读实现在哪、各源下载实现在哪、同步计划。
+
+    只用 `analysis_v2.data` 根导出的 `build_production_view()` 装配一个
+    真实 View，直接读它已经算好的 `_table_defs`/`_overrides`——不重新实现
+    一遍 `View` 内部的摊平逻辑，也不需要 `data.mixin`/`data.production` 的
+    深层 import（见 tests/test_architecture.py::test_cli_deep_imports_frozen）。
+    """
+    from analysis_v2.data import build_production_view
+
+    view = build_production_view()
+    table_defs = view._table_defs
+    td = table_defs.get(args.table)
+    if td is None:
+        candidates = sorted(n for n in table_defs if args.table in n)
+        print(f"未知表：{args.table!r}")
+        if candidates:
+            print(f"相似的表名：{', '.join(candidates[:10])}")
+        return 1
+
+    overrides = view._overrides
+    contract_module = _describe_contract_module(td.name) or "<未找到>"
+
+    if getattr(args, "json", False):
+        payload = {
+            "name": td.name,
+            "contract_module": contract_module,
+            "primary_key": list(td.primary_key),
+            "partition_by": td.partition_by,
+            "storage_entity_col": td.storage_entity_col,
+            "access": td.access,
+            "source": td.source,
+            "custom_storage": td.custom_storage,
+            "fill_missing_ohlc_derived": td.fill_missing_ohlc_derived,
+            "read_methods": _describe_read_methods(td, overrides),
+            "fetch": _describe_fetch_section(td),
+            "sync": [
+                {
+                    "plan": s.plan,
+                    "stage": s.stage,
+                    "symbols": s.symbols,
+                    "workers": s.workers,
+                }
+                for s in td.sync
+            ],
+        }
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        return 0
+
+    print(f"表 {td.name}                     {contract_module}")
+    print(f"  主键      {', '.join(td.primary_key)}")
+    print(f"  分区      {td.partition_by}            实体列 {td.storage_entity_col}")
+    print(f"  access    {td.access}           来源 {td.source}")
+    declared = []
+    if td.fill_missing_ohlc_derived:
+        declared.append("fill_missing_ohlc_derived=True")
+    if td.custom_storage:
+        declared.append("custom_storage=True")
+    if declared:
+        print(f"  声明      {', '.join(declared)}")
+
+    print("\n读")
+    for label, detail in _describe_read_methods(td, overrides):
+        print(f"  {label:32s} {detail}")
+
+    print("\n下载")
+    for line in _describe_fetch_section(td):
+        print(line)
+
+    if td.sync:
+        print("\n同步计划")
+        for s in td.sync:
+            print(
+                f"  {s.plan}  stage={s.stage}  symbols={s.symbols}  workers={s.workers}"
+            )
+
+    return 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     p = subparsers.add_parser(
         "data",
@@ -2057,6 +2287,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     pma.add_argument("--json", action="store_true", help="输出 JSON 格式")
     pma.set_defaults(handler=_cmd_method_audit)
+
+    pmd = pm_sub.add_parser(
+        "describe",
+        help="一处看完一张表：schema/主键/分区 + 读实现在哪 + 各源下载实现"
+        "在哪 + 同步计划",
+    )
+    pmd.add_argument("table", help="TableDef.name，如 stock_daily")
+    pmd.add_argument("--json", action="store_true", help="输出 JSON 格式")
+    pmd.set_defaults(handler=_cmd_meta_describe)
 
     # ── fetch ────────────────────────────────────────────────────
     # P6-B1（2026-08-07）：单表手动拉取/自动补全/后台提交已删除，见

@@ -217,10 +217,6 @@ OPERATIONS = [
         api_expose=False,
     ),
     OperationDef(
-        method="get_limit_up_pool_detailed",
-        api_expose=False,
-    ),
-    OperationDef(
         method="get_market_anomalies",
         route_category="trading_events",
         skip_cache=False,

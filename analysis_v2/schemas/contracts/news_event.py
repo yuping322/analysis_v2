@@ -42,6 +42,12 @@ TABLES = [
         skip_cache=True,
         provider_method=None,
         api_expose=False,
+        # 2026-09-02 修：schema 里没有 symbol 列（实体是 concept），默认值
+        # "symbol" 会让通用 _default_reader 生成 where["symbol"]=...，
+        # 悄悄按一个不存在的列过滤。此前被 NewsEventDataMixin.
+        # get_concept_sentiment 挡住所以无害，见
+        # docs/design/table_contract_dispatch_consolidation_20260902.md B3。
+        storage_entity_col=None,
     ),
     # 无 Source：数据来自独立流水线，原因见本文件 concept_sentiment 处的注释。
     TableDef(
@@ -70,6 +76,10 @@ TABLES = [
         skip_cache=True,
         provider_method=None,
         api_expose=False,
+        # 2026-09-02 修：schema 里没有 symbol 列（实体是 industry），理由同
+        # concept_sentiment 处的注释，见
+        # docs/design/table_contract_dispatch_consolidation_20260902.md B3。
+        storage_entity_col=None,
     ),
     # 无 Source：数据来自独立流水线（data/news/raw_collector.py），原因见
     # 本文件 concept_sentiment 处的注释。

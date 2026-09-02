@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
+from analysis_v2.schemas.base import RetrySpec, SyncSpec, TableDef
 
 TABLES = [
     TableDef(
@@ -147,13 +147,5 @@ TABLES = [
         flatten_key="valuation",
         retry=RetrySpec(max_retries=3, backoff=2.0, backoff_factor=2.0),
         provider_method="get_valuation",
-    ),
-]
-
-OPERATIONS = [
-    OperationDef(
-        method="get_peer_comparison",
-        route_category="valuation",
-        skip_cache=False,
     ),
 ]

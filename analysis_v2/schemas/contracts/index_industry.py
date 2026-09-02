@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
+from analysis_v2.schemas.base import RetrySpec, SyncSpec, TableDef
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -235,15 +235,5 @@ TABLES = [
         route_category="industry",
         custom_storage=True,
         retry=RetrySpec(max_retries=2, backoff=1.0, backoff_factor=2.0),
-    ),
-]
-
-OPERATIONS = [
-    OperationDef(
-        method="get_industry_list",
-        route_category="industry",
-        result_type="list",
-        skip_cache=False,
-        retry=RetrySpec(max_retries=1, backoff=0.5, backoff_factor=1.5),
     ),
 ]

@@ -31,8 +31,11 @@ def _build_offline_production_view(tmp_path):
 
 def test_production_view_assembles_all_tables_and_mixins(tmp_path):
     view = _build_offline_production_view(tmp_path)
+    expected_overrides = sum(
+        1 for cls in ALL_MIXINS for k in cls.__dict__ if k.startswith("get_")
+    )
     assert len(view._table_defs) == 107
-    assert len(view._mixins) == len(ALL_MIXINS)
+    assert len(view._overrides) == expected_overrides
     assert len(view._operation_defs) > 0
 
 
@@ -63,8 +66,7 @@ def test_resolved_methods_execute_without_crashing_on_empty_store(tmp_path):
     view = _build_offline_production_view(tmp_path)
 
     names: set[str] = {f"get_{n}" for n in view._table_defs}
-    for mixin_cls in view._mixins:
-        names |= {k for k in mixin_cls.__dict__ if k.startswith("get_")}
+    names |= set(view._overrides)
     names |= set(view._provider_method_index.keys())
     names |= set(view._operation_defs.keys())
 

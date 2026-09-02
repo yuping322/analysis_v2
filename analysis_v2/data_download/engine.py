@@ -88,10 +88,25 @@ def download_and_write(
     多个维度多次调用 source 并分别落盘，不是单次 fetch+write）。按方法名反射
     查找，本文件因此不需要认识任何具体表名，符合
     test_engine_contains_no_table_names 的不变量。
+
+    多个 domain 类都定义了同一个 `fetch_<table名>` 时直接抛错，不取第一个——
+    与读侧 `data/mixin.py::_flatten_overrides` 用同一套"覆盖必须唯一"规则
+    （见 docs/design/table_contract_dispatch_consolidation_20260902.md）。
     """
-    for domain_cls in domains:
-        override = domain_cls.__dict__.get(f"fetch_{td.name}")
-        if override is not None:
-            return int(override.__func__(source, manager, ctx))
+    method_name = f"fetch_{td.name}"
+    matches = [
+        (domain_cls.__name__, domain_cls.__dict__[method_name])
+        for domain_cls in domains
+        if method_name in domain_cls.__dict__
+    ]
+    if len(matches) > 1:
+        owners = ", ".join(name for name, _ in matches)
+        msg = (
+            f"{method_name!r} 在 {owners} 里都有定义——覆盖必须唯一，"
+            f"旧实现是静默取第一个，重名是无声的行为丢失。"
+        )
+        raise ValueError(msg)
+    if matches:
+        return int(matches[0][1].__func__(source, manager, ctx))
     raw = fetch_table(td, source, manager, ctx)
     return write_table(manager, td, raw)

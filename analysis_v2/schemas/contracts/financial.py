@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
+from analysis_v2.schemas.base import RetrySpec, SyncSpec, TableDef
 
 TABLES = [
     TableDef(
@@ -657,13 +657,6 @@ TABLES = [
         storage_layer="event",
         priority="P2",
         custom_storage=True,
-        api_expose=False,
-    ),
-]
-
-OPERATIONS = [
-    OperationDef(
-        method="get_financial_batch",
         api_expose=False,
     ),
 ]

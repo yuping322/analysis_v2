@@ -102,6 +102,7 @@ def test_critical_commands_exist() -> None:
     critical = [
         "data sync",
         "data meta",
+        "data meta describe",
         "factor list",
         "factor info",
         "factor expr",

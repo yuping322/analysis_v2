@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from analysis_v2.schemas.base import OperationDef, RetrySpec, SyncSpec, TableDef
+from analysis_v2.schemas.base import RetrySpec, SyncSpec, TableDef
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -119,14 +119,5 @@ TABLES = [
         custom_storage=True,
         retry=RetrySpec(max_retries=1, backoff=0.5, backoff_factor=1.5),
         provider_method="get_st_stocks",
-    ),
-]
-
-OPERATIONS = [
-    OperationDef(
-        method="get_stock_industry",
-        route_category="auxiliary",
-        result_type="dict",
-        skip_cache=False,
     ),
 ]
