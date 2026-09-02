@@ -1,5 +1,10 @@
 # short-alpha-admission 与目标 Alpha 后端的差距分析
 
+> ⚠️ **2026-09-01 更新**：本文描述的是**组合构建/产品化**方向的目标。
+> 按 [ADR-0014](../adr/0014-single-strategy-scope.md)，`analysis_v2` 的定位已
+> 收敛为**单策略研究平台**（因子 → 分数 → 权重 → 收益）。本文的目标现在属于
+> `portfolio_lab/`（待迁出的独立项目），不再是 `analysis_v2` 的目标。
+
 > **状态**: 分析 | **类别**: 跨项目 | **日期**: 2026-08-20
 > **对象**: `yuping322/short-alpha-admission` @ `72628d9`（287 个 py 文件 + 74 个扩展 py，98 个测试文件，104 张 Strategy Card）
 > **对照**: `alpha_backend_detailed_design_20260820.md` 定义的目标后端

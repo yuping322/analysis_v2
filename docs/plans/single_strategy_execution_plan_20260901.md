@@ -1,6 +1,7 @@
 # 单策略收敛 · 详细技术修改方案（施工图）
 
-> **状态**: 待开工 · **日期**: 2026-09-01
+> **状态**: 已执行（2026-09-01）· **日期**: 2026-09-01
+> **执行结果见文末 §9「实际执行记录」** —— 有三处与本计划不同，都在那里说明
 > **依据**: ADR-0014 · `docs/design/single_strategy_consolidation_design_20260901.md`
 > **性质**: 逐文件、逐步骤的施工图。设计理由不在本文重复，只给"改哪个文件、改成什么、
 > 怎么验、怎么回滚"。
@@ -479,3 +480,84 @@ ruff check . && mypy analysis_v2/
 |---|---|---|
 | **P1** | **同意在仓库根目录新建 `portfolio_lab/`** | CLAUDE.md 规定"任何在项目根目录创建文件的操作需先征求同意"。这是 S0 的第一步，不同意则需改为 `analysis_v2/_staging/` 方案（代价：tach/mypy/pytest 都要写例外） |
 | **P2** | **S2.5 的数值变化可接受** | 修完换手率后，走 `strategy_compose` 的历史回测数字会变差（因为之前少算了成本）。这是修正不是回归，但历史报告里的数字会对不上 |
+
+---
+
+## 9. 实际执行记录（2026-09-01）
+
+按 W0 → S0 → S1 → S2 → S2.5 → S3 的顺序全部执行完毕，8 个提交。
+下面只记与本计划**不一致**的地方与实测数字，一致的部分不重复。
+
+### 9.1 已完成
+
+| 任务 | 提交 | 结果 |
+|---|---|---|
+| W0 | `fix(backtesting): vectorbt 保持可选依赖…` | 报错文案 + 六个调用点标注 + README 安装章节 |
+| S0 | `refactor(portfolio_lab): 组合构建层整体移出主链` | 约 4900 行移入 `portfolio_lab/`，13 处断链，17 个测试文件搬迁，护栏就位 |
+| S1-a | `test(factors): 冻结因子合成的黄金快照` | 6 个入口 20 条路径的标尺，**无逻辑改动**的独立提交 |
+| S1-b | `refactor(factors): 因子合成算子下沉到 factors/combine` | 1196 行 10 个算子下沉，数值逐值不变 |
+| S1-c | `refactor(factors): 收编第 5、6 份合成实现` | rank_weighted / zscore_weighted 收编 |
+| S2 + S3 | `feat(strategies): StrategySpec 三段接口 + 参数扫描出口` | 四个 dataclass + 三段装配 + sweep |
+| S2.5 | `fix(backtesting): strategy_compose 不再借道事件驱动引擎` | 换手率 0.0 → 8.2（实测） |
+| S3-cli | `feat(cli): analysis-v2 strategy eval` | 参数网格 + 结果落盘 + spec 快照 |
+
+### 9.2 与计划不一致的三处
+
+**① `ml/platform/components/portfolio/optimizer.py` 没搬走。**
+计划 §3.2 写的是整个 `ml/platform/components/portfolio/` 一并搬。实际只搬了
+`qp_optimizer.py`——`optimizer.py`（255 行）是 `TopNEqualWeightOptimizer` /
+`EqualWeightPortfolioComponent`，属于 top-k 等权**建仓层**而非组合优化，
+且 `ml/build_weights.py` 依赖它。`tests/ml_platform/test_portfolio.py` 按同一条线
+拆成两份。
+
+**② `decay_gated` 留在策略层，没进 `factors/combine/`。**
+计划 §3.3 说把它的 `DecayMonitor` 依赖改成结构化协议注入就能下沉。实际做不到：
+它要**构造** `StrategyMeta(name=fname)` 喂给 `monitor.evaluate_against_value`，
+依赖两个 Layer 2.5 类型，不是一个可注入的接口。改为新建
+`strategies/_runtime/weight/decay_gate.py`，从策略层把自己注册进 Layer 1 的
+共享注册表，架构守卫里给它一条**具名豁免**。"一种算法一份实现"没有破——
+被它包装的算子仍然全部来自 `factors/combine`。
+
+**③ 合成只收敛了 3 份，不是 6 份；`_fusion_adapter.py` 没删。**
+`strategy_compose` 的 `_compose_ic_weighted`、`multi_factor` 的 `ic_ir`、
+ml fusion 的三个 causal combiner 都依赖
+`evaluation.statistics.FactorEval.ic`，而 `tach.toml:80` 声明的方向是
+`evaluation → factors`——反向依赖会成环。收编它们必须先决定**IC 口径的唯一
+来源**（现存三份：`factors/combine/ops.py::_cross_section_ic`、
+`core/ic_core.py`、`FactorEval.ic`），而统一口径**可能改变数值**，
+这是一个需要拍板的决策，不适合在搬迁提交里顺手做。
+
+因此 `_fusion_adapter.py` 漂移检测器**继续保留**：ml fusion 那份 fork 还在，
+现在删掉等于在分叉仍存在时撤掉安全网。
+
+### 9.3 黄金快照抓到的真 bug
+
+S1 下沉时把参数 `meta` 机械改名为 `spec`，与算子内**已有的同名局部变量**
+`spec`（指 `weight_compose`）撞了名，导致 `risk_parity` / `rolling_ic` /
+`return_drawdown_ratio` 三处读错对象——`risk_parity.first_row` 从
+`0.7408368605252431` 变成 `0.0`。快照当场拦下，改局部变量为 `wc` 修复。
+
+**这是"先立标尺再动刀"唯一一次真正兑现价值的时刻**，也是为什么 §3.6 那句
+"任何一个对不上就停下来查，不要顺手接受新值"必须写死在纪律里。
+
+### 9.4 棘轮与验证
+
+| | 起点 | 终点 |
+|---|---|---|
+| ruff | 9316 | 9313 |
+| mypy | 2233 | 2215 |
+
+`portfolio_lab/tests` 106 passed；主链分套件累计 1271 / 700 / 693 passed，
+无新增失败。`tests/cli/test_field_cmds.py` 的 3 条失败是既有的
+（`data field` 子命令，stash 后同样失败），与本次无关。
+
+### 9.5 下一步（需要拍板后才能继续）
+
+1. **IC 口径的唯一来源** —— 决定了 §9.2③ 那三份合成能不能收编，
+   以及 `_fusion_adapter.py` 能不能删。可能改变数值，需要先跑一次
+   "统一前 vs 统一后"的对照表再决定。
+2. **模型口径 alpha 接线** —— `build_alpha` 对 `ModelSpec` 目前抛
+   `NotImplementedError` 并指明 ScorePanel 契约。接线需要把
+   `ml/rolling_walk_forward.py` 的滚动训练接到 `AlphaSpec.combine`。
+3. **`StrategyMeta` 退场** —— `from_meta` 已能机械映射全部存量策略
+   （有测试保证），但 107 个调用点的逐个迁移尚未开始，不设时限。

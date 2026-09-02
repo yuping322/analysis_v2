@@ -14,11 +14,18 @@
 Layer 3   应用层    cli_commands, ml, scoring, visualization
 Layer 2.5 策略层    strategies（策略定义/注册/模板的唯一家，可调用 backtesting 自跑回测）
 Layer 2   执行层    backtesting, timing_engine, signals, factor_batch
-Layer 1   计算层    factors, evaluation, indicators
+Layer 1   计算层    factors（含 factors/combine —— 因子合成唯一家）, evaluation, indicators
 Layer 0   基础层    core, data, data_download
+
+仓库根另有 portfolio_lab/（与 analysis_v2 平行，非本项目发布产物）：
+组合优化 / 风险模型 / 因子归因的暂存包，待迁出独立项目（ADR-0014）
 ```
 
-单向依赖：Layer N → Layer N-1（详见 ADR-0003）。四条硬规则：
+**项目定位（ADR-0014）**：单策略研究平台。四步——因子 → 分数 → 权重 → 收益，
+产物是一张权重表 + 一份绩效数字，对外形态是"一组参数 → 一行结果"
+（`analysis-v2 strategy eval`）。组合优化、多策略配权、实盘下单/风控**不在范围内**。
+
+单向依赖：Layer N → Layer N-1（详见 ADR-0003）。七条硬规则：
 
 1. `backtesting/` 不得 import `analysis_v2.strategies` 或 `analysis_v2.ml`
 2. `strategies/` 不得 import `analysis_v2.ml`（组件协议在 `core/component.py`，
@@ -34,7 +41,16 @@ Layer 0   基础层    core, data, data_download
    `run_strategy_backtest` 是其薄壳），不得重新实现同一套数学
    （见 ADR-0005；`tests/test_architecture.py::
    test_ml_backtest_components_delegate_execution_core` 强制执行）
-5. `analysis_v2/` 不得 import 独立的 qsearch 项目（因子发现/挖掘现在是
+5. `analysis_v2/` 不得 import `portfolio_lab/`（ADR-0014）。组合优化 / 风险模型 /
+   因子归因已整体移出主链到平行包 `portfolio_lab/`，等待迁出独立项目。
+   依赖方向单向：`portfolio_lab → analysis_v2` 合法（它是因子平台的消费方，
+   与 qsearch 同构），反向禁止（`tests/test_architecture.py::
+   test_no_portfolio_lab_import` 强制）
+6. **因子合成只有一家**：`factors/combine/`（ADR-0014）。任何新增合成算法只能
+   注册进它的 registry，不得在 `strategies/` / `backtesting/` / `ml/` 内另起
+   实现（`tests/test_architecture.py::test_combine_is_layer1_pure` +
+   `test_no_second_factor_combine_implementation` 强制）
+7. `analysis_v2/` 不得 import 独立的 qsearch 项目（因子发现/挖掘现在是
    qsearch 的职责，两者只通过 `analysis_v2/api/`（门面）+ 因子文件契约
    （见 `docs/reference/factor_file_contract.md`）通信，禁止 Python 级
    耦合；见 ADR-0006、`tests/test_architecture.py::test_no_qsearch_import`

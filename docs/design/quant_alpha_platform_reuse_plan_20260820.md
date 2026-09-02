@@ -1,5 +1,10 @@
 # Alpha 平台建设：复用落地方案
 
+> ⚠️ **2026-09-01 更新**：本文描述的是**组合构建/产品化**方向的目标。
+> 按 [ADR-0014](../adr/0014-single-strategy-scope.md)，`analysis_v2` 的定位已
+> 收敛为**单策略研究平台**（因子 → 分数 → 权重 → 收益）。本文的目标现在属于
+> `portfolio_lab/`（待迁出的独立项目），不再是 `analysis_v2` 的目标。
+
 > **状态**: 设计 | **类别**: 架构 | **日期**: 2026-08-20
 > **前置**: `quant_manager_capability_gap_20260820.md`（9 家差距分析，"差什么"）
 > **后续**: `capability_positioning_and_strategy_20260820.md`（能力定位与建设战略）
