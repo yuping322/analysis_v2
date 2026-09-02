@@ -314,6 +314,7 @@ argparse 的命令都有归属——要么落在某个场景的某一步里，�
 | `analysis-v2 etf backtest` | 跑 ETF 轮动策略回测（Beta+Alpha 全量） |  |
 | `analysis-v2 strategy add` | 注册新策略 (生成模板) |  |
 | `analysis-v2 strategy compare` | 多策略多周期对比 |  |
+| `analysis-v2 strategy eval` | 一组参数 → 一行结果；参数扫描即多行 | ADR-0014 定义的对外唯一出口形态 |
 | `analysis-v2 theme backtest` | 参数回测：网格搜索验证最优参数组合 |  |
 | `analysis-v2 trace` | 回测决策追踪：分析调仓日选股决策 | 调仓日选股决策追踪 |
 

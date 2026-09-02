@@ -81,3 +81,42 @@ def test_in_sample_column_is_present_and_correct() -> None:
     flags = dict(zip(table["params"], table["in_sample"], strict=True))
     assert flags["alpha.combine.weight_compose.op=equal"] is False
     assert flags["alpha.combine.weight_compose.op=ic_weighted"] is True
+
+
+class TestCliGridParser:
+    """`strategy eval --params` 的网格解析（ADR-0014 §S3）。"""
+
+    def test_parses_paths_and_casts_values(self) -> None:
+        from analysis_v2.cli_commands.strategy_commands import _parse_grid
+
+        grid = _parse_grid(
+            "selection.top_k=10,20;alpha.combine.weight_compose.window=30,60.5,auto"
+        )
+        assert grid["selection.top_k"] == (10, 20)
+        assert grid["alpha.combine.weight_compose.window"] == (30, 60.5, "auto")
+
+    def test_empty_means_baseline_only(self) -> None:
+        from analysis_v2.cli_commands.strategy_commands import _parse_grid
+
+        assert _parse_grid(None) == {}
+        assert _parse_grid("") == {}
+
+    def test_malformed_chunk_rejected(self) -> None:
+        import pytest
+
+        from analysis_v2.cli_commands.strategy_commands import _parse_grid
+
+        with pytest.raises(ValueError, match="路径=值"):
+            _parse_grid("selection.top_k")
+
+    def test_subcommand_is_registered(self) -> None:
+        import argparse
+
+        from analysis_v2.cli_commands.strategy_commands import register
+
+        parser = argparse.ArgumentParser()
+        register(parser.add_subparsers())
+        args = parser.parse_args(
+            ["strategy", "eval", "--alpha", "x", "--start", "a", "--end", "b"]
+        )
+        assert args.handler.__name__ == "_cmd_eval"

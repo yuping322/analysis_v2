@@ -201,6 +201,24 @@ def register(subparsers):
     )
     run_p.set_defaults(handler=_cmd_run)
 
+    eval_p = sub.add_parser(
+        "eval", help="一组参数 → 一行结果；参数扫描即多行（ADR-0014）"
+    )
+    eval_p.add_argument("--alpha", required=True, help="ALL_STRATEGIES 里的策略名")
+    eval_p.add_argument("--start", required=True)
+    eval_p.add_argument("--end", required=True)
+    eval_p.add_argument("--top-k", type=int, default=None, help="覆盖 selection.top_k")
+    eval_p.add_argument(
+        "--params",
+        default=None,
+        help=(
+            "参数网格，形如 "
+            "'selection.top_k=10,20,30;alpha.combine.weight_compose.window=30,60'"
+        ),
+    )
+    eval_p.add_argument("--output", default=None, help="结果落盘文件名（不含后缀）")
+    eval_p.set_defaults(handler=_cmd_eval)
+
     comp_p = sub.add_parser("compare", help="多策略多周期对比")
     comp_p.add_argument("--groups", default="legacy,production")
     comp_p.add_argument("--periods", default="2024全年,2025H1,2025H2,2026H1")
@@ -482,6 +500,87 @@ def _load_factors(start, end):
     from analysis_v2.strategies.legacy.loader import load_all_factors
 
     return load_all_factors(start, end)
+
+
+def _parse_grid(raw: str | None) -> dict[str, tuple]:
+    """``"selection.top_k=10,20,30;selection.rebalance_days=1,5"`` → 参数网格。
+
+    值按 int → float → str 依次尝试解析。空串返回空网格（只跑基准配置）。
+    """
+    if not raw:
+        return {}
+    grid: dict[str, tuple] = {}
+    for raw_chunk in raw.split(";"):
+        chunk = raw_chunk.strip()
+        if not chunk:
+            continue
+        if "=" not in chunk:
+            msg = f"参数网格要写成 '路径=值1,值2'，收到 {chunk!r}"
+            raise ValueError(msg)
+        path, _, values = chunk.partition("=")
+        parsed: list[object] = []
+        for raw_value in values.split(","):
+            value = raw_value.strip()
+            for cast in (int, float):
+                try:
+                    parsed.append(cast(value))
+                    break
+                except ValueError:
+                    continue
+            else:
+                parsed.append(value)
+        grid[path.strip()] = tuple(parsed)
+    return grid
+
+
+def _cmd_eval(args):
+    """一组参数 → 一行结果（ADR-0014 §S3）。"""
+    from analysis_v2.api.strategy_eval import sweep
+    from analysis_v2.core.config import TEMP_EVALUATION_DIR
+    from analysis_v2.strategies.context import StrategyContext
+    from analysis_v2.strategies.registry import ALL_STRATEGIES
+    from analysis_v2.strategies.spec import from_meta
+
+    name = args.alpha
+    if name not in ALL_STRATEGIES:
+        err("Unknown strategy: " + name)
+        return 1
+
+    try:
+        grid = _parse_grid(args.params)
+    except ValueError as e:
+        err(str(e))
+        return 2
+
+    out("Loading factors " + args.start + " -> " + args.end + "...")
+    close, panels = _load_factors(args.start, args.end)
+    spec = from_meta(ALL_STRATEGIES[name])
+    if args.top_k:
+        spec = spec.with_params(**{"selection.top_k": int(args.top_k)})
+
+    ctx = StrategyContext(factor_panels=panels, close_panel=close)
+    table = sweep(spec, grid, ctx)
+
+    out(table.to_string(index=False))
+    if args.output:
+        TEMP_EVALUATION_DIR.mkdir(parents=True, exist_ok=True)
+        stem = TEMP_EVALUATION_DIR / args.output
+        table.to_parquet(stem.with_suffix(".parquet"))
+        # spec 快照落盘：任何一行结果都能追回是哪组参数跑出来的
+        stem.with_suffix(".spec.json").write_text(
+            json.dumps(
+                {
+                    "strategy": name,
+                    "base_spec": repr(spec),
+                    "grid": {k: list(v) for k, v in grid.items()},
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        out("Saved: " + str(stem.with_suffix(".parquet")))
+    return 0
 
 
 def _cmd_compare(args):
