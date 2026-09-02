@@ -48,14 +48,14 @@ def build_composite(
     zscore_panels: dict[str, pd.DataFrame],
     weights: dict[str, dict[str, float]],
 ) -> pd.DataFrame:
-    """Build a weighted composite from z-score normalized factor panels."""
-    ws = [weights[n][scheme] for n in combo]
-    total_w = sum(ws)
-    result = None
-    for name, w in zip(combo, ws, strict=False):
-        z = zscore_panels[name] * w
-        result = z.copy() if result is None else result + z
-    return result / total_w
+    """Build a weighted composite from z-score normalized factor panels.
+
+    薄壳：算法体已收编到 ``factors/combine/variants.py::zscore_weighted``
+    （ADR-0014 硬规则 2）。签名与数值均不变。
+    """
+    from analysis_v2.factors.combine.variants import zscore_weighted
+
+    return zscore_weighted(combo, scheme, zscore_panels, weights)
 
 
 def load_panels(cache_dir, start, end):

@@ -92,6 +92,9 @@ def build_composite(
 ) -> pd.DataFrame:
     """Build weighted composite score from rank-normalized wide panels.
 
+    薄壳：算法体已收编到 ``factors/combine/variants.py::rank_weighted``
+    （ADR-0014 硬规则 2——因子合成只有一家）。签名与数值均不变。
+
     Args:
         factors: factor name → wide panel (date × symbol)
         weights: factor name → weight
@@ -100,35 +103,9 @@ def build_composite(
     Returns:
         Composite score wide panel
     """
-    if not factors:
-        if close is not None:
-            return pd.DataFrame(0.5, index=close.index, columns=close.columns)
-        return pd.DataFrame()
+    from analysis_v2.factors.combine.variants import rank_weighted
 
-    ref = next(iter(factors.values()))
-    comp = pd.DataFrame(0.5, index=ref.index, columns=ref.columns)
-    missing = [
-        n for n in weights if n not in factors or factors[n] is None or factors[n].empty
-    ]
-    if missing:
-        logger.warning(
-            "build_composite: %d/%d weighted factors missing from panels, skipped: %s",
-            len(missing),
-            len(weights),
-            missing,
-        )
-    for name, w in weights.items():
-        if name in missing:
-            continue
-        rk = safe_rank(factors[name])
-        comp += (
-            rk.reindex(index=comp.index, columns=comp.columns).fillna(0.5) - 0.5
-        ) * w
-    if close is not None:
-        comp = comp.reindex(index=close.index, columns=close.columns).sort_index()
-    else:
-        comp = comp.sort_index()
-    return comp
+    return rank_weighted(factors, weights, close)
 
 
 def rolling_corr(
