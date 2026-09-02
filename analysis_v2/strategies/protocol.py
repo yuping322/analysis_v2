@@ -72,29 +72,13 @@ def _row_topk_equal_weights(
 ) -> pd.DataFrame:
     """Convert a composite score panel into a top-K equal-weight weight matrix.
 
-    For each row (date), pick the top-``top_k`` symbols by score and assign
-    weight ``1/top_k``; ties broken by lex order. NaN scores get weight 0.
-    Rows with fewer than ``top_k`` valid scores scale weights to sum to 1.
+    薄壳：与 ``_runtime/selection.py::topk_equal_weights`` 曾是**逐字相同的
+    两份实现**（ADR-0014 §S2 清点出的 ~10 处等权重复之一）。保留本名字是因为
+    它是 ``protocol`` 的历史导出面，实现只留一份。
     """
-    if composite.empty:
-        return pd.DataFrame()
+    from analysis_v2.strategies._runtime.selection import topk_equal_weights
 
-    aligned = composite.copy()
-    k = max(1, int(top_k))
-
-    def _row_weights(row: pd.Series) -> pd.Series:
-        out = pd.Series(0.0, index=row.index)
-        valid = row.dropna()
-        if valid.empty:
-            return out
-        n = min(k, len(valid))
-        # nlargest keeps original index order for ties -> deterministic
-        top = valid.nlargest(n)
-        out.loc[top.index] = 1.0 / n
-        return out
-
-    weights = aligned.apply(_row_weights, axis=1)
-    return weights.astype(float)
+    return topk_equal_weights(composite, top_k)
 
 
 # ═════════════════════════════════════════════════════════════════════════

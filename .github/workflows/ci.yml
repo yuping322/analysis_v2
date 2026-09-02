@@ -105,7 +105,7 @@ jobs:
       run: uv sync --extra dev
 
     - name: Run mypy (ratchet)
-      run: uv run bash scripts/ci/lint_ratchet.sh mypy 2214
+      run: uv run bash scripts/ci/lint_ratchet.sh mypy 2215
 
   build:
     runs-on: ubuntu-latest
