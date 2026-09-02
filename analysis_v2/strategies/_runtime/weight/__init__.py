@@ -1,5 +1,11 @@
 """Weight / blend / factor panels -> composite score -> top-K weight matrix."""
 
+from analysis_v2.factors.combine.standardize import (
+    apply_standardize,
+    rank_pct_transform,
+    raw_transform,
+    zscore_transform,
+)
 from analysis_v2.strategies._runtime.weight.compose import (
     _ParamWrapper,
     cap_weight_vector,
@@ -18,12 +24,6 @@ from analysis_v2.strategies._runtime.weight.compose import (
     return_drawdown_ratio_compose,
     risk_parity_compose,
     rolling_ic_compose,
-)
-from analysis_v2.strategies._runtime.weight.standardize import (
-    apply_standardize,
-    rank_pct_transform,
-    raw_transform,
-    zscore_transform,
 )
 
 __all__ = [

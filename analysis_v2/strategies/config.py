@@ -47,7 +47,7 @@ Total field count: 24 (under I7 v2 hard cap of 42).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
 

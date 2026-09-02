@@ -1709,3 +1709,58 @@ def test_no_portfolio_lab_import():
         "analysis_v2 不得 import portfolio_lab（ADR-0014 硬规则 1）:\n"
         + "\n".join(offenders)
     )
+
+
+def test_combine_is_layer1_pure():
+    """ADR-0014 硬规则 2：`factors/combine/` 不得依赖任何上层。
+
+    这是因子合成能待在 Layer 1 的前提，也是当年它下不来的原因——原算子协议
+    第四个参数要求 ``StrategyMeta``（Layer 2.5），于是别处要用只能重抄一份，
+    仓库因此长出 6 份合成实现。协议改成结构化的 ``spec`` 之后这条才立得住。
+    """
+    combine_dir = pathlib.Path(__file__).resolve().parents[1] / "analysis_v2" / "factors" / "combine"
+    forbidden = {"strategies", "backtesting", "ml", "evaluation", "cli_commands"}
+    offenders = []
+    for path in sorted(combine_dir.rglob("*.py")):
+        for lineno, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            m = _IMPORT_RE.match(line)
+            if m and m.group(1) in forbidden:
+                offenders.append(f"{path.name}:{lineno}: {line.strip()}")
+    assert not offenders, (
+        "factors/combine/ 必须保持 Layer 1 纯净（ADR-0014 硬规则 2）:\n"
+        + "\n".join(offenders)
+    )
+
+
+def test_no_second_factor_combine_implementation():
+    """ADR-0014 硬规则 2：因子合成只有 `factors/combine/` 一家。
+
+    机械判据：`strategies/` / `backtesting/` / `ml/` 下不得再出现
+    ``@register_compose`` / ``@register_combine`` 的算子定义——新算子一律
+    注册进 Layer 1 的注册表。转发壳（只 import 不定义）不受影响。
+    """
+    root = pathlib.Path(__file__).resolve().parents[1] / "analysis_v2"
+    decorator = _re.compile(r"^\s*@register_(?:compose|combine)\(")
+    # 具名豁免：decay_gated 不是纯粹的合成算法，而是包在合成算子外面的
+    # 策略层闸门（要构造 StrategyMeta 喂 DecayMonitor，依赖两个 Layer 2.5
+    # 类型），所以它留在策略层并从那里注册进共享注册表。被它包装的算子仍然
+    # 全部来自 factors/combine——"一种算法一份实现"没有破。
+    allowed = {root / "strategies" / "_runtime" / "weight" / "decay_gate.py"}
+    offenders = []
+    for pkg in ("strategies", "backtesting", "ml"):
+        for path in sorted((root / pkg).rglob("*.py")):
+            if path in allowed:
+                continue
+            for lineno, line in enumerate(
+                path.read_text(encoding="utf-8").splitlines(), start=1
+            ):
+                if decorator.match(line):
+                    offenders.append(
+                        f"{path.relative_to(root.parent)}:{lineno}: {line.strip()}"
+                    )
+    assert not offenders, (
+        "因子合成算子只能注册在 factors/combine/（ADR-0014 硬规则 2）:\n"
+        + "\n".join(offenders)
+    )

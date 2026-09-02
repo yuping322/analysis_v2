@@ -1,19 +1,18 @@
 """Operator registries for the strategy shell runtime.
 
-Two registries:
+One registry lives here, one is re-exported:
 
-  - **ComposeOp** registry: factor blending operators (equal / ic_weighted / ...).
-    Each op takes ``(factor_panels, returns_panel, close_panel, meta)`` and
-    returns a composite-score panel.
+  - **Overlay** registry (本模块自有): post-blend transformations (calendar
+    cash, regime cash, breadth, universe, industry cap, near-limit-up
+    filter). 覆盖层作用在**权重矩阵**上，属于建仓语义，留在策略层。
 
-  - **Overlay** registry: post-blend transformations (calendar cash, regime
-    cash, breadth, universe, industry cap, near-limit-up filter).
+  - **ComposeOp** registry: 已随 ADR-0014 下沉到
+    ``analysis_v2.factors.combine.registry``（Layer 1）。这里保留同名转发，
+    好让策略层的存量调用点不用改。``ComposeOp`` 现在是
+    ``factors.combine.registry.CombineOp`` 的别名。
 
-These registries are intentionally **separate** from
-``analysis_v2.ml.platform`` registries — per tech spec §3.6, the strategy
-layer cannot depend on the ML/Platform layer. Fusion combiners are
-referenced for drift detection via ``weight/_fusion_adapter.py`` but never
-imported into runtime production paths.
+Overlay 注册表仍然刻意与 ``analysis_v2.ml.platform`` 的注册表分开——按
+tech spec §3.6，策略层不得依赖 ML/Platform 层。
 """
 
 from __future__ import annotations
@@ -24,37 +23,19 @@ from typing import Any, Protocol, runtime_checkable
 
 import pandas as pd
 
+from analysis_v2.factors.combine.registry import (
+    CombineOp,
+    CombineOpRegistry,
+    register_combine,
+)
+
 # ═══════════════════════════════════════════════════════════════════════════
 # ComposeOp protocol
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-@runtime_checkable
-class ComposeOp(Protocol):
-    """Composite-score blending operator.
-
-    Implementations must:
-
-      - accept ``(factor_panels, returns_panel, close_panel, meta, **kwargs)``
-      - return a ``DataFrame(date x symbol)`` of composite scores (NOT weights)
-      - be **stateless / re-entrant**: two consecutive calls with identical
-        inputs produce identical outputs
-      - not mutate their inputs
-      - not depend on hidden state, caching, or filesystem
-
-    The protocol is structural (``@runtime_checkable``); instances need not
-    inherit from a base class.
-    """
-
-    def __call__(
-        self,
-        factor_panels: dict[str, pd.DataFrame],
-        returns_panel: pd.DataFrame | None,
-        close_panel: pd.DataFrame,
-        meta: Any,
-        **kwargs: Any,
-    ) -> pd.DataFrame: ...
-
+# ComposeOp 协议下沉到 Layer 1 后，这里只留别名转发（ADR-0014）。
+ComposeOp = CombineOp
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Overlay protocol (skeleton)
@@ -111,22 +92,14 @@ class _Registry:
             return name in self._items
 
 
-ComposeOpRegistry = _Registry()
+#: 转发到 Layer 1 的唯一注册表——策略层不再自持一份合成算子。
+ComposeOpRegistry = CombineOpRegistry
 OverlayRegistry = _Registry()
 
 
 # Decorator helpers
-def register_compose(name: str) -> Callable[[type], type]:
-    """Class decorator: registers an instance under ``name``."""
-
-    def deco(cls: type) -> type:
-        instance = cls()
-        if not isinstance(instance, ComposeOp):
-            raise TypeError(f"{cls.__name__} does not satisfy ComposeOp protocol")
-        ComposeOpRegistry.register(name, instance)
-        return cls
-
-    return deco
+#: 转发到 Layer 1：新算子一律注册进 ``factors.combine``（ADR-0014 硬规则 2）。
+register_compose = register_combine
 
 
 def register_overlay(name: str) -> Callable[[type], type]:
