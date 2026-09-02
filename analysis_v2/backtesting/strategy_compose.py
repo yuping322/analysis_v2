@@ -11,9 +11,13 @@ in the 218-script survey:
 5. pca_ridge           — ridge regression on top PCA components to combine
 6. regime_conditional  — regime-conditional weight switching, via regime_rules
 
-This module *wraps* existing facilities (single_factor_backtest,
-multi_factor_backtest, regime_aware_long_short_backtest) — it does not
-reimplement portfolio simulation.
+This module *wraps* existing facilities (run_factor_strategy_backtest,
+regime_aware_long_short_backtest) — it does not reimplement portfolio
+simulation. The default long-only path goes through
+``factor_strategy.run_factor_strategy_backtest`` → ``run_strategy_backtest``
+（ADR-0005 的唯一执行核心），所以换手/成本/夏普口径与主链一致；
+2026-09-01 之前它借道 ``engine.single_factor_backtest`` 并把换手率写死 0.0
+（ADR-0014 §S2.5）。
 
 Public API:
     Strategy           — dataclass capturing all strategy dimensions
@@ -31,7 +35,10 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.backtesting.data_prep import align_data
-from analysis_v2.backtesting.engine import single_factor_backtest
+from analysis_v2.backtesting.factor_strategy import (
+    FactorStrategyConfig,
+    run_factor_strategy_backtest,
+)
 from analysis_v2.backtesting.metrics import calculate_metrics
 from analysis_v2.backtesting.regime_aware import (
     RegimeConfig,
@@ -76,7 +83,7 @@ class Strategy:
     top_k : int
         Number of names held long (or top leg of long_short) after
         composing; the signal generator still uses n_quantiles=5 inside
-        single_factor_backtest, this is recorded as a metadata field.
+        the weight-construction layer, this is recorded as a metadata field.
     rebalance_days : int
         Approximate calendar days between rebalances. Translated to a
         ``rebalance`` keyword ("daily"/"weekly"/"monthly") for engines
@@ -445,13 +452,13 @@ def backtest_strategy(
     * **regime mode**: strategy.has_regime AND regime_detector (or
       regime_panel) supplied → uses ``regime_aware_long_short_backtest``.
     * **default mode**: otherwise → composes the signal and runs
-      ``single_factor_backtest`` (or long-short variant), wrapping the
+      ``run_factor_strategy_backtest`` (or long-short variant), wrapping the
       BacktestResult into the unified dict format below.
 
     Parameters mirror ``compose_factors`` plus:
 
     ohlcv : DataFrame, optional
-        OHLCV panel (required for default mode, since single_factor_backtest
+        OHLCV panel (required for default mode, since the weight-construction layer
         needs close prices). If None and default mode is selected, the
         function falls back to regime-aware mode using only returns_panel.
     regime_detector : Any, optional
@@ -501,7 +508,7 @@ def _backtest_default(
     ohlcv: pd.DataFrame | None,
     commission: float,
 ) -> dict[str, Any]:
-    """Default path: use multi_factor_backtest / single_factor_backtest."""
+    """Default path: 建仓 + 主链执行核心（ADR-0005）。"""
     direction = strategy.direction
     if ohlcv is None and direction != "long_short":
         # Build a synthetic "close" from cumulative returns so the engine
@@ -519,23 +526,34 @@ def _backtest_default(
             commission=commission,
         )
 
-    bt = single_factor_backtest(
-        ohlcv=ohlcv,
-        factor=composite_signal,
-        factor_name=strategy.name,
+    # ADR-0014 §S2.5：这里原本把多因子合成出的 composite 当"一个因子"喂给
+    # engine.single_factor_backtest（vectorbt 事件驱动分位数引擎），然后返回
+    # `"turnover": 0.0` —— 一个写死的常量，因为事件驱动引擎不产出周期换手率。
+    # 后果是走这条路回测出来的策略成本被系统性低估，且与主链口径不可比。
+    #
+    # 改为走 factor_strategy.run_factor_strategy_backtest：它是 backtesting
+    # 内部的建仓层，内部委托 strategy_runner.run_strategy_backtest
+    # （ADR-0005 的唯一执行核心），换手/成本/夏普口径与主链一致。
+    #
+    # 顺带解掉的问题：single_factor_backtest 需要可选依赖 vectorbt
+    # （pyproject.toml 的 backtesting extra，默认不装），这条路径此前在默认
+    # 安装下直接 ImportError。
+    cfg = FactorStrategyConfig(
+        top_k=strategy.top_k,
+        rebalance=strategy.rebalance_keyword(),  # type: ignore[arg-type]
+        direction="long",
         initial_capital=strategy.initial_capital,
         commission=commission,
         slippage=0.0,
-        n_quantiles=5,
-        direction="long",
     )
-    eq = bt.equity_curve or []
+    bt = run_factor_strategy_backtest(ohlcv, composite_signal, config=cfg)
+    eq = bt.result.equity_curve or []
     return {
         "equity_curve": list(eq),
-        "sharpe": float(bt.sharpe_ratio),
-        "max_drawdown": float(bt.max_drawdown),
-        "annual_return": float(bt.annual_return),
-        "turnover": 0.0,
+        "sharpe": float(bt.result.sharpe_ratio),
+        "max_drawdown": float(bt.result.max_drawdown),
+        "annual_return": float(bt.result.annual_return),
+        "turnover": float(bt.turnover.sum()),
         "regime_breakdown": {},
         "final_nav": float(eq[-1]) if eq else 1.0,
         "n_dates": len(eq),
