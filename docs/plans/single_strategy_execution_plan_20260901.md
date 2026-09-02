@@ -540,18 +540,44 @@ S1 下沉时把参数 `meta` 机械改名为 `spec`，与算子内**已有的同
 **这是"先立标尺再动刀"唯一一次真正兑现价值的时刻**，也是为什么 §3.6 那句
 "任何一个对不上就停下来查，不要顺手接受新值"必须写死在纪律里。
 
-### 9.4 棘轮与验证
+### 9.4 全量回归的失败甄别
+
+全量跑（`pytest tests -m "not slow"`，43 分钟）：**9094 passed / 43 failed**。
+43 条逐条甄别（方法：把失败清单在 `git worktree` 里对着改动前的基线再跑一遍）：
+
+| 类别 | 条数 | 说明 |
+|---|---|---|
+| 基线也失败（既有问题） | 30 | 数据/环境依赖为主：`test_concept_industry_mapping`(7)、`test_oscillator_deprecation`(4)、`test_stock_pool_pit`(3)、`test_field_cmds`(3)、`test_etf_timing_*`(7) 等 |
+| 全量顺序污染 | 10 | 单独跑全绿（`test_synergy_factor`(4)、`test_cond_ic_fixes`(2)、`test_registration`、`test_recent_modifications_v2`、`test_equivalence_style_quality`、`test_group_rolling_fixes`） |
+| **本次真引入** | **3** | 已修，见下 |
+
+三条真引入的，都不是"加白名单绕过"能了事的，都补了正确的公开面：
+
+1. `test_cli_deep_imports_frozen` —— `_cmd_eval` 深入 import 包内部路径。
+   补公开面而不是加白名单：`analysis_v2/strategies/__init__.py` 导出
+   `StrategySpec` 一族与三段函数，`analysis_v2/api/__init__.py` 导出
+   `sweep` / `eval_strategy`（`api/` 本就是 ADR-0006 的稳定门面，S3 出口
+   本来就该挂这里）。
+2. `test_no_new_write_parquet_bypass` —— 扫描结果 `to_parquet` 绕开了
+   `StoreManager` 的 schema 校验。扫描结果是实验性输出、没有登记表 schema，
+   改写 CSV（一行一个参数组合，量小且要人读，CSV 更合适）。
+3. `test_docs_task_commands` —— `docs/tasks/research_loop.md:180` 引用了已
+   随 ADR-0014 退役的 `analysis-v2 backtest optimize`。替换为
+   `analysis-v2 strategy eval`，正好是它在新定位下的对应命令。
+
+**这三条都是仓库既有的架构守卫抓到的**——不是靠人眼复查。这也说明那批守卫
+（CLI 深 import 冻结、parquet 写入路由、手册命令存在性）是有效的。
+
+### 9.5 棘轮与验证
 
 | | 起点 | 终点 |
 |---|---|---|
-| ruff | 9316 | 9313 |
+| ruff | 9316 | 9315 |
 | mypy | 2233 | 2215 |
 
-`portfolio_lab/tests` 106 passed；主链分套件累计 1271 / 700 / 693 passed，
-无新增失败。`tests/cli/test_field_cmds.py` 的 3 条失败是既有的
-（`data field` 子命令，stash 后同样失败），与本次无关。
+`portfolio_lab/tests` 110 passed；主链全量 9094 passed（失败甄别见 §9.4）。
 
-### 9.5 下一步（需要拍板后才能继续）
+### 9.6 下一步（需要拍板后才能继续）
 
 1. **IC 口径的唯一来源** —— 决定了 §9.2③ 那三份合成能不能收编，
    以及 `_fusion_adapter.py` 能不能删。可能改变数值，需要先跑一次
