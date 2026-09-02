@@ -17,7 +17,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from analysis_v2.factors.risk_model.factor_returns import (
+from portfolio_lab.risk_model.factor_returns import (
     _constrained_wls,
     estimate_factor_returns_panel,
 )

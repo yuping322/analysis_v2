@@ -8,7 +8,6 @@ Validates:
 - the mutual-exclusion rules in validate_constraint_set() each have at
   least one violating case that raises ContractError;
 - ConstraintSet is immutable (frozen dataclass);
-- StrategyMeta gained the constraints field without breaking the existing
   strategy registry.
 """
 
@@ -19,7 +18,7 @@ import math
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.portfolio.constraints import (
+from portfolio_lab.portfolio.constraints import (
     ConstraintSet,
     validate_constraint_set,
 )
@@ -245,37 +244,3 @@ def test_constraint_set_is_frozen():
     cs = ConstraintSet(benchmark="csi300", active_stock_dev=0.01)
     with pytest.raises(AttributeError):
         cs.active_stock_dev = 0.05  # type: ignore[misc]
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# StrategyMeta 回归：新增 constraints 字段不影响既有策略注册表
-# ═══════════════════════════════════════════════════════════════════════════
-
-
-def test_strategy_meta_constraints_field_defaults_to_none():
-    from analysis_v2.strategies.config import StrategyMeta
-
-    meta = StrategyMeta(name="unit_test_dummy", weights={"factor_a": 1.0})
-    assert meta.constraints is None
-
-
-def test_strategy_meta_accepts_constraint_set():
-    from analysis_v2.strategies.config import StrategyMeta
-
-    cs = ConstraintSet(benchmark="csi300", active_stock_dev=0.01)
-    meta = StrategyMeta(
-        name="unit_test_dummy_with_constraints",
-        weights={"factor_a": 1.0},
-        constraints=cs,
-    )
-    assert meta.constraints is cs
-
-
-def test_existing_strategy_registry_still_loads():
-    """ALL_STRATEGIES must still construct every StrategyMeta after the
-    constraints field was added (backward compatibility, T3 §5 判据 4)."""
-    from analysis_v2.strategies.registry import ALL_STRATEGIES
-
-    assert len(ALL_STRATEGIES) >= 100
-    for meta in ALL_STRATEGIES.values():
-        assert meta.constraints is None

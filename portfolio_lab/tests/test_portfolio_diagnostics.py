@@ -11,10 +11,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.portfolio.builder import PortfolioBuilder
-from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
+from portfolio_lab.portfolio.builder import PortfolioBuilder
+from portfolio_lab.portfolio.constraints import ConstraintSet
 from analysis_v2.core.exceptions import InfeasibleConstraints
-from tests.backtesting.portfolio_fixtures import make_risk_model, make_symbols
+from portfolio_lab.tests.portfolio_fixtures import make_risk_model, make_symbols
 
 
 def test_active_stock_dev_and_industry_override_conflict_are_both_named():
@@ -84,7 +84,7 @@ def test_diagnostics_notes_flag_deeper_conflicts_when_no_single_group_helps():
     conflict."""
     import cvxpy as cp
 
-    from analysis_v2.backtesting.portfolio.diagnostics import diagnose_infeasibility
+    from portfolio_lab.portfolio.diagnostics import diagnose_infeasibility
 
     x = cp.Variable(1)
     groups = [

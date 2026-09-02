@@ -48,12 +48,9 @@ FROZEN_META_FIELDS = frozenset(
         "top_k",
         "rebalance_days",
         "min_factors_required",
-        # T3 (2026-08-21) — declared foundation revision, see
-        # docs/plans/backend_tasks/T3_constraint_set.md and
-        # docs/tasks/add_strategy.md. Optional (default None); does not
-        # touch the sealed P0 declarative shell or the compile/execute/
-        # compare seam — it is inert metadata until a T4 consumer reads it.
-        "constraints",
+        # T3 加过的 "constraints" 字段已随 ADR-0014 移除（组合约束整体移入
+        # portfolio_lab/）——它在主链上从未被读过。见
+        # tests/strategies/test_no_constraints_field.py。
     }
 )
 

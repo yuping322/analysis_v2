@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 import pandas as pd
 
 if TYPE_CHECKING:
-    from analysis_v2.backtesting.attribution import MultiPeriodAttribution
-    from analysis_v2.backtesting.holdings_diagnostics import HoldingsDiagnostics
+    from portfolio_lab.attribution import MultiPeriodAttribution
+    from portfolio_lab.diagnostics import HoldingsDiagnostics
 
 
 def _fmt_pct(v: float) -> str:

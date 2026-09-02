@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from analysis_v2.factors.risk_model.factor_returns import estimate_factor_returns_panel
+from portfolio_lab.risk_model.factor_returns import estimate_factor_returns_panel
 
 
 def _two_day_single_factor_case(

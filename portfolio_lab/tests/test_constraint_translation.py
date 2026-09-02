@@ -11,11 +11,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.portfolio.builder import PortfolioBuilder
-from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
+from portfolio_lab.portfolio.builder import PortfolioBuilder
+from portfolio_lab.portfolio.constraints import ConstraintSet
 from analysis_v2.core.exceptions import InfeasibleConstraints
-from analysis_v2.factors.risk_model.model import RiskModel
-from tests.backtesting.portfolio_fixtures import (
+from portfolio_lab.risk_model.model import RiskModel
+from portfolio_lab.tests.portfolio_fixtures import (
     make_industry,
     make_risk_model,
     make_symbols,
@@ -322,7 +322,7 @@ def test_te_target_caps_active_risk():
     result = PortfolioBuilder(cs).build(alpha, risk_model, benchmark_weights=w_bench)
     assert result.status == "optimal"
 
-    from analysis_v2.backtesting.portfolio.translate import factor_risk_expr
+    from portfolio_lab.portfolio.translate import factor_risk_expr
 
     a = (result.weights - w_bench).to_numpy()
     B = risk_model.exposures.reindex(symbols).to_numpy()

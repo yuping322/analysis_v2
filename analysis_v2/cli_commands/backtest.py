@@ -1,4 +1,7 @@
-"""Backtest domain — backtesting, portfolio optimization, risk analysis, strategy management."""
+"""Backtest domain — backtesting, portfolio analysis, risk analysis, strategy management.
+
+ADR-0014: 组合优化（``backtest optimize``）已移出，实现见 ``portfolio_lab/optimization.py``。
+"""
 
 from __future__ import annotations
 
@@ -1433,75 +1436,6 @@ def _cmd_backtest_walk_forward(args: argparse.Namespace) -> int:
 # ═══ Portfolio ══════════════════════════════════════════════
 
 
-def _cmd_optimize(args: argparse.Namespace) -> int:
-    try:
-        from analysis_v2.backtesting import (
-            OptimizationConstraints,
-            mean_variance_optimization,
-            risk_parity_optimization,
-        )
-
-        if not args.returns:
-            print("Error: --returns required (path to returns CSV, not factor name)")
-            print("  Hint: Did you mean 'backtest' instead of 'backtest optimize'?")
-            print("    backtest --factor <name> --symbols <syms> --output-dir <dir>")
-            return 2
-        try:
-            returns = pd.read_csv(args.returns)
-        except FileNotFoundError:
-            print(f"Error: returns file not found: {args.returns}")
-            return 1
-
-        try:
-            constraints = (
-                OptimizationConstraints()
-                if not args.constraints
-                else OptimizationConstraints.from_dict(json.loads(args.constraints))
-            )
-        except json.JSONDecodeError as e:
-            print(f"Error parsing constraints JSON: {e}")
-            return 1
-
-        method = args.method
-        if method == "mean_variance":
-            result = mean_variance_optimization(
-                returns=returns, constraints=constraints
-            )
-        elif method == "risk_parity":
-            result = risk_parity_optimization(returns=returns, constraints=constraints)
-        elif method == "black_litterman":
-            print(
-                "Error: black_litterman requires --views and --view-confidences (via JSON or config)"
-            )
-            return 1
-        else:
-            result = mean_variance_optimization(
-                returns=returns, constraints=constraints
-            )
-        if args.json:
-            print(
-                json.dumps(
-                    result.to_dict() if hasattr(result, "to_dict") else result, indent=2
-                )
-            )
-        elif hasattr(result, "weights"):
-            _print_table(
-                pd.DataFrame(
-                    [{"asset": k, "weight": v} for k, v in result.weights.items()]
-                )
-            )
-        else:
-            print(result)
-        return 0
-    except ImportError as e:
-        print(f"Error: backtesting module not available: {e}")
-        return 1
-    except Exception as e:
-        logger.error("Optimization failed: %s", e)
-        print(f"Error: {e}")
-        return 1
-
-
 def _cmd_analyze(args: argparse.Namespace) -> int:
     try:
         from analysis_v2.backtesting import (
@@ -2059,16 +1993,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
     pr.set_defaults(handler=_cmd_run)
 
-    # ── optimize (Layer 3, keep) ──
-    po = sub.add_parser("optimize", help="组合优化")
-    po.add_argument(
-        "--method",
-        default="mean_variance",
-        choices=["mean_variance", "risk_parity", "black_litterman"],
-    )
-    po.add_argument("--returns", type=str)
-    po.add_argument("--constraints", type=str)
-    po.set_defaults(handler=_cmd_optimize)
+    # ── optimize：已随 ADR-0014 移出（组合优化不在单策略定位内）──
 
     # ── analyze (Layer 3, keep) ──
     pa = sub.add_parser("analyze", help="组合分析")

@@ -1,7 +1,7 @@
 """PortfolioBuilder regression-parity test (T4 判据 7).
 
 T2's ``PortfolioBuilder`` had a fixed 5-constraint interface matching
-``tests/fixtures/legacy_qp_optimizer.py`` byte-for-byte
+``portfolio_lab/tests/fixtures/legacy_qp_optimizer.py`` byte-for-byte
 (``build(alpha, tradable_mask=..., covariance=..., prev_weights=...,
 sector_map=..., benchmark_sector_weights=...)``). T4 replaces that
 interface with the ``ConstraintSet``-driven one (``build(alpha, risk_model,
@@ -33,10 +33,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.portfolio.builder import PortfolioBuilder
-from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
-from tests.backtesting.portfolio_fixtures import make_identity_risk_model
-from tests.fixtures.legacy_qp_optimizer import LegacyQPOptimizer
+from portfolio_lab.portfolio.builder import PortfolioBuilder
+from portfolio_lab.portfolio.constraints import ConstraintSet
+from portfolio_lab.tests.portfolio_fixtures import make_identity_risk_model
+from portfolio_lab.tests.fixtures.legacy_qp_optimizer import LegacyQPOptimizer
 
 N_CASES = 20
 

@@ -6,7 +6,7 @@ factor_risk_decomposition` 的入参严格一致。
 
 典型用法::
 
-    from analysis_v2.factors.risk_model import run_risk_model_pipeline
+    from portfolio_lab.risk_model import run_risk_model_pipeline
 
     history = run_risk_model_pipeline(
         raw_style_panels={"beta": beta_panel, "momentum": mom_panel, ...},

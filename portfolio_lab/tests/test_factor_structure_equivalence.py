@@ -16,7 +16,7 @@ import cvxpy as cp
 import numpy as np
 import pytest
 
-from analysis_v2.backtesting.portfolio.translate import factor_risk_expr
+from portfolio_lab.portfolio.translate import factor_risk_expr
 
 N = 200
 K = 40

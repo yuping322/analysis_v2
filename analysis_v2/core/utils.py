@@ -654,7 +654,7 @@ def align_risk_factor_panels(
     从 ``evaluation/neutralization.py::NeutralizationPipeline._build_design_matrix``
     提取到这里（core 是 factors 与 evaluation 唯一的共同依赖，两边都需要同一套
     对齐口径：中性化和风险模型的"因子暴露"定义不能漂移，见
-    factors/risk_model/factor_returns.py 的设计矩阵构建）。原方法保留，委托本函数。
+    portfolio_lab/risk_model/factor_returns.py 的设计矩阵构建）。原方法保留，委托本函数。
     """
     panels = []
     for factor_name in factor_names:

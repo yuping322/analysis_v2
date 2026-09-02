@@ -44,17 +44,18 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.portfolio.backends import resolve_backend
-from analysis_v2.backtesting.portfolio.constraints import (
+from analysis_v2.core.exceptions import InfeasibleConstraints, SolverFailed
+from portfolio_lab.portfolio.backends import resolve_backend
+from portfolio_lab.portfolio.constraints import (
     ConstraintSet,
     validate_constraint_set,
 )
-from analysis_v2.backtesting.portfolio.diagnostics import (
+from portfolio_lab.portfolio.diagnostics import (
     ConstraintDiagnostics,
     ConstraintReport,
     diagnose_infeasibility,
 )
-from analysis_v2.backtesting.portfolio.translate import (
+from portfolio_lab.portfolio.translate import (
     ProblemData,
     _align_cap,
     build_constraint_groups,
@@ -62,10 +63,9 @@ from analysis_v2.backtesting.portfolio.translate import (
     build_problem_data,
     requires_conic_solver,
 )
-from analysis_v2.core.exceptions import InfeasibleConstraints, SolverFailed
 
 if TYPE_CHECKING:
-    from analysis_v2.factors.risk_model.model import RiskModel
+    from portfolio_lab.risk_model.model import RiskModel
 
 _INFEASIBLE_STATUSES = {"infeasible", "infeasible_inaccurate"}
 _INACCURATE_STATUSES = {"optimal_inaccurate"}

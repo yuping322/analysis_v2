@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.attribution import (
+from portfolio_lab.attribution import (
     AttributionPeriod,
     decompose_excess_period,
     link_multi_period_attribution,

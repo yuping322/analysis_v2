@@ -15,7 +15,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from analysis_v2.factors.risk_model.model import RiskModel
+from portfolio_lab.risk_model.model import RiskModel
 
 
 def make_symbols(n: int) -> list[str]:
@@ -71,7 +71,7 @@ def make_identity_risk_model(symbols: list[str], covariance: np.ndarray) -> Risk
     exactly to the dense ``quad_form(x, covariance)`` (Delta=0 contributes
     nothing), which is what the T2 legacy optimizer computed directly. Used
     only by the regression-parity test against
-    ``tests/fixtures/legacy_qp_optimizer.py``.
+    ``portfolio_lab/tests/fixtures/legacy_qp_optimizer.py``.
     """
     n = len(symbols)
     B = pd.DataFrame(np.eye(n), index=symbols, columns=symbols)

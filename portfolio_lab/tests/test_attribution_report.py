@@ -12,14 +12,14 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from analysis_v2.backtesting.attribution import (
+from portfolio_lab.attribution import (
     decompose_excess_period,
     link_multi_period_attribution,
 )
-from analysis_v2.backtesting.attribution_report import (
+from portfolio_lab.attribution_report import (
     generate_multi_period_attribution_report,
 )
-from analysis_v2.backtesting.holdings_diagnostics import HoldingsDiagnostics
+from portfolio_lab.diagnostics import HoldingsDiagnostics
 
 
 def _sample_multi_period():

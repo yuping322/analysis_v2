@@ -27,7 +27,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
 from analysis_v2.strategies.config import StrategyMeta, WeightComposeSpec
 
 
@@ -182,23 +181,13 @@ register_field(
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# T3 field registration (2026-08-21) — docs/plans/backend_tasks/T3_constraint_set.md
+# T3 field registration — 已随 ADR-0014 移除
 # ═══════════════════════════════════════════════════════════════════════════
-
-register_field(
-    FieldSpec(
-        name="constraints",
-        type=(ConstraintSet, type(None)),
-        default=None,
-        validator=lambda v: v is None or isinstance(v, ConstraintSet),
-        added_in_phase="T3",
-        description=(
-            "Declarative portfolio constraint set (individual-stock/style/"
-            "industry deviation, holdings, turnover, objective); solver-free "
-            "(see backtesting/portfolio/constraints.py)."
-        ),
-    )
-)
+#
+# `constraints: ConstraintSet` 字段随组合构建层一并移入 `portfolio_lab/`
+# （ADR-0014）。它在主链上从未被任何代码读取过——注册它只会让后来者以为
+# "约束是通的"。若将来单策略要接约束求解，按设计文档 §2.2 走
+# `SelectionSpec.weighting` 这个插座，不要恢复本字段。
 
 
 # ═══════════════════════════════════════════════════════════════════════════

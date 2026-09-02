@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from analysis_v2.backtesting.holdings_diagnostics import (
+from portfolio_lab.diagnostics import (
     benchmark_membership_distribution,
     broad_bucket_fit,
     compute_holdings_diagnostics,
@@ -23,7 +23,7 @@ from analysis_v2.backtesting.holdings_diagnostics import (
     style_exposure_timeseries,
 )
 from analysis_v2.data.providers import IndexWeights, MultiIndustry
-from analysis_v2.factors.risk_model.model import RiskModel
+from portfolio_lab.risk_model.model import RiskModel
 
 SYMBOLS = [f"S{i:03d}" for i in range(10)]
 DATES = pd.date_range("2026-04-06", periods=5, freq="B")

@@ -5,8 +5,8 @@ builder (T2). See ``docs/plans/backend_tasks/T3_constraint_set.md`` and
 
 from __future__ import annotations
 
-from analysis_v2.backtesting.portfolio.builder import BuildResult, PortfolioBuilder
-from analysis_v2.backtesting.portfolio.constraints import (
+from portfolio_lab.portfolio.builder import BuildResult, PortfolioBuilder
+from portfolio_lab.portfolio.constraints import (
     ConstraintSet,
     validate_constraint_set,
 )

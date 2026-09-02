@@ -327,26 +327,6 @@ def test_strategies_does_not_import_ml():
     assert not offenders, "strategies/ must not import ml:\n" + "\n".join(offenders)
 
 
-def test_backtesting_portfolio_does_not_import_strategies_or_ml():
-    """T2 (docs/plans/backend_tasks/T2_qp_descent.md): PortfolioBuilder is a
-    computation primitive migrated into backtesting/portfolio/ specifically
-    so the main chain (strategies -> backtesting) can use it without
-    depending on ml. Guard the subpackage the same way as backtesting/ as a
-    whole (test_backtesting_does_not_import_strategies_or_ml)."""
-    portfolio_dir = _REPO_ROOT / "analysis_v2" / "backtesting" / "portfolio"
-    offenders = []
-    for path in sorted(portfolio_dir.rglob("*.py")):
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            m = _IMPORT_RE.match(line)
-            if m and m.group(1) in ("strategies", "ml"):
-                offenders.append(
-                    f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
-                )
-    assert not offenders, (
-        "backtesting/portfolio/ must not import strategies/ml:\n" + "\n".join(offenders)
-    )
-
-
 # T5（2026-08-21）：PIT Provider "缺失即失败" 规则的静态守卫——见
 # docs/plans/backend_tasks/T5_pit_providers.md §3.2/§6。Provider 的 as-of
 # 查询命中不到快照必须直接抛 ProviderDataMissing，不允许用 ffill/
@@ -377,30 +357,6 @@ def test_pit_providers_have_no_fallback_patterns():
     assert not offenders, (
         "data/providers/ must not silently fall back to nearest/latest "
         "values (see T5_pit_providers.md §3.2 rule 2):\n" + "\n".join(offenders)
-    )
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# T3 — ConstraintSet is a solver-free contract (docs/plans/backend_tasks/
-# T3_constraint_set.md §5 判据 2): "what" (the feasible region) and "how"
-# (the solver) must stay separate — constraints.py must never import cvxpy
-# or scipy.optimize.
-# ═══════════════════════════════════════════════════════════════════════════
-
-_SOLVER_IMPORT_RE = _re.compile(r"^\s*(?:from|import)\s+(cvxpy|scipy\.optimize)\b")
-
-
-def test_constraint_set_has_no_solver_dependency():
-    path = _REPO_ROOT / "analysis_v2" / "backtesting" / "portfolio" / "constraints.py"
-    offenders = [
-        f"{path.relative_to(_REPO_ROOT)}:{lineno}: {line.strip()}"
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-        if _SOLVER_IMPORT_RE.match(line)
-    ]
-    assert not offenders, (
-        "backtesting/portfolio/constraints.py must not import cvxpy or "
-        "scipy.optimize — constraint description and solving are "
-        "deliberately decoupled (T3):\n" + "\n".join(offenders)
     )
 
 
@@ -1729,4 +1685,27 @@ def test_maintained_scripts_stay_importable():
     assert not failures, (
         "以下 scripts/ 模块 import 失败（可能是 analysis_v2/ 下某个模块被"
         "删除/改名，但没有同步更新这个调用点）：\n  " + "\n  ".join(failures)
+    )
+
+
+def test_no_portfolio_lab_import():
+    """ADR-0014 硬规则 1：analysis_v2 不得依赖 portfolio_lab。
+
+    ``portfolio_lab/`` 是组合构建层的暂存包，等待迁出到独立项目。
+    依赖方向是单向的——``portfolio_lab`` 可以 import ``analysis_v2``
+    （它是因子平台的消费方，与 ADR-0006 的 qsearch 同构），反向禁止。
+    一旦主链开始依赖它，"整体迁出"就变成了考古。
+    """
+    root = pathlib.Path(__file__).resolve().parents[1] / "analysis_v2"
+    pattern = _re.compile(r"^\s*(from\s+portfolio_lab|import\s+portfolio_lab)")
+    offenders = []
+    for path in root.rglob("*.py"):
+        for lineno, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
+            if pattern.match(line):
+                offenders.append(f"{path.relative_to(root.parent)}:{lineno}: {line.strip()}")
+    assert not offenders, (
+        "analysis_v2 不得 import portfolio_lab（ADR-0014 硬规则 1）:\n"
+        + "\n".join(offenders)
     )

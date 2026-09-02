@@ -33,7 +33,7 @@ from analysis_v2.backtesting.metrics import (
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from analysis_v2.factors.risk_model.model import RiskModel
+    from portfolio_lab.risk_model.model import RiskModel
 
 
 class BenchmarkProviderLike(Protocol):

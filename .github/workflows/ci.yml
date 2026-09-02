@@ -84,7 +84,7 @@ jobs:
       run: uv sync --extra dev
 
     - name: Run ruff (ratchet)
-      run: uv run bash scripts/ci/lint_ratchet.sh ruff 9316
+      run: uv run bash scripts/ci/lint_ratchet.sh ruff 9309
 
     - name: Check formatting drift (advisory)
       continue-on-error: true
@@ -105,7 +105,7 @@ jobs:
       run: uv sync --extra dev
 
     - name: Run mypy (ratchet)
-      run: uv run bash scripts/ci/lint_ratchet.sh mypy 2233
+      run: uv run bash scripts/ci/lint_ratchet.sh mypy 2222
 
   build:
     runs-on: ubuntu-latest

@@ -20,7 +20,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from analysis_v2.factors.risk_model.covariance import estimate_factor_cov
+from portfolio_lab.risk_model.covariance import estimate_factor_cov
 
 _K = 8
 _T = 220

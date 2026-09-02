@@ -1,4 +1,4 @@
-exclude = ["tests", "scripts", "plugins", ".venv", "data_cache", "output", "docs"]
+exclude = ["tests", "scripts", "plugins", ".venv", "data_cache", "output", "docs", "portfolio_lab"]
 forbid_circular_dependencies = true
 
 # Layer -1: 契约层（数据接口的唯一事实源）

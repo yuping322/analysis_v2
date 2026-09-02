@@ -21,7 +21,7 @@ import statsmodels.api as sm
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from analysis_v2.factors.risk_model.model import RiskModel
+    from portfolio_lab.risk_model.model import RiskModel
 
 logger = logging.getLogger(__name__)
 

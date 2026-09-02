@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from analysis_v2.factors.risk_model.exposures import (
+from portfolio_lab.risk_model.exposures import (
     check_cap_weighted_style_exposure_zero,
     industry_dummy_panels,
     standardize_style_panel,

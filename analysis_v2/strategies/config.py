@@ -51,9 +51,6 @@ from typing import TYPE_CHECKING, Any
 
 from analysis_v2.core.config import CACHE_DIR, PROJECT_ROOT
 
-if TYPE_CHECKING:
-    from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
-
 # ═══════════════════════════════════════════════════════════════════════════
 # WeightComposeSpec — required split (I7 v2 节制原则)
 # ═══════════════════════════════════════════════════════════════════════════
@@ -171,9 +168,6 @@ class StrategyMeta:
     top_k: int = 30
     rebalance_days: int = 5
     min_factors_required: int = 2
-
-    # ── T3: 组合约束（可选；默认 None = 无约束/沿用引擎默认）──────────
-    constraints: ConstraintSet | None = None
 
     def __post_init__(self) -> None:
         if self.factors_needed is None:

@@ -18,9 +18,9 @@ import pandas as pd
 import pytest
 
 from analysis_v2.backtesting.risk_decomp import factor_risk_decomposition
-from analysis_v2.factors.risk_model.exposures import assemble_exposure_panels
-from analysis_v2.factors.risk_model.model import validate_risk_model
-from analysis_v2.factors.risk_model.pipeline import run_risk_model_pipeline
+from portfolio_lab.risk_model.exposures import assemble_exposure_panels
+from portfolio_lab.risk_model.model import validate_risk_model
+from portfolio_lab.risk_model.pipeline import run_risk_model_pipeline
 
 
 @pytest.fixture(scope="module")

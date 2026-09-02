@@ -1,7 +1,7 @@
 """QP Portfolio Optimizer — platform Component wrapper.
 
 The solve logic itself (formerly ``QPOptimizer``) moved to
-``analysis_v2.backtesting.portfolio.builder.PortfolioBuilder`` in T2 (see
+``portfolio_lab.portfolio.builder.PortfolioBuilder`` in T2 (see
 ``docs/plans/backend_tasks/T2_qp_descent.md``) so the main chain
 (strategies → backtesting) can use it — ADR-0009 forbids ``backtesting/``
 from importing ``ml``, but the reverse (``ml`` → ``backtesting``) is legal.
@@ -34,14 +34,14 @@ if TYPE_CHECKING:
 
 import pandas as pd
 
-from analysis_v2.backtesting.portfolio.builder import PortfolioBuilder
-from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
 from analysis_v2.core.component import (
     ComponentBase,
     ComponentMeta,
     Lifecycle,
 )
-from analysis_v2.factors.risk_model.model import RiskModel
+from portfolio_lab.portfolio.builder import PortfolioBuilder
+from portfolio_lab.portfolio.constraints import ConstraintSet
+from portfolio_lab.risk_model.model import RiskModel
 
 # ═════════════════════════════════════════════════════════════════════════
 #  Component Wrapper: QPOptimizerComponent

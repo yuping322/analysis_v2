@@ -53,7 +53,7 @@ class InfeasibleConstraints(SolverFailed):
     """约束集互斥，无可行解。
 
     ``diagnostics`` 可选携带 T4
-    （``backtesting/portfolio/diagnostics.py::ConstraintDiagnostics``）产出的
+    （``portfolio_lab/portfolio/diagnostics.py::ConstraintDiagnostics``）产出的
     逐条约束诊断——哪些约束组单独松弛后能恢复可行，从而定位具体互斥的约束
     对。不传时行为与普通 ``SolverFailed`` 完全一致（向后兼容既有的
     ``raise InfeasibleConstraints(message)`` 调用点）。

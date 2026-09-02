@@ -73,7 +73,6 @@ from analysis_v2.ml.platform.components.optimization import (
 )
 from analysis_v2.ml.platform.components.portfolio import (
     EqualWeightPortfolioComponent,
-    QPOptimizerComponent,
     TopNEqualWeightOptimizer,
 )
 from analysis_v2.ml.platform.components.report import ReportPipelineComponent
@@ -189,7 +188,6 @@ __all__ = [
     "OverfittingDetector",
     "ParameterRange",
     "PortfolioTuner",
-    "QPOptimizerComponent",
     "RSICrossSignal",
     "RSIDivergence",
     "RSRSSignal",

@@ -33,8 +33,8 @@ import numpy as np
 import pandas as pd
 
 if TYPE_CHECKING:
-    from analysis_v2.backtesting.portfolio.constraints import ConstraintSet
-    from analysis_v2.factors.risk_model.model import RiskModel
+    from portfolio_lab.portfolio.constraints import ConstraintSet
+    from portfolio_lab.risk_model.model import RiskModel
 
 INDUSTRY_PREFIX = "ind_"
 COUNTRY_FACTOR_NAME = "country"
@@ -45,7 +45,7 @@ def split_factor_groups(columns: list[str]) -> tuple[list[str], list[str]]:
 
     Non-string column labels (e.g. a degenerate identity-exposure model
     whose "factor names" are raw symbol identifiers — see
-    ``ml/platform/components/portfolio/qp_optimizer.py::
+    ``portfolio_lab/ml_portfolio/qp_optimizer.py::
     _identity_risk_model``) can never match the industry/country naming
     convention and are always treated as style.
     """
