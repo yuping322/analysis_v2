@@ -6,14 +6,14 @@
 argparse 的命令都有归属——要么落在某个场景的某一步里，要么被明确标注为别名或
 开发自检工具。**没有"孤儿命令"**。
 
-命令树共 **227** 条叶子命令 / 31 个域，其中 40 条是别名（同一能力的第二个入口）、
-3 条是开发自检工具，**184 条是三个场景里的真实能力**。
+命令树共 **228** 条叶子命令 / 31 个域，其中 40 条是别名（同一能力的第二个入口）、
+3 条是开发自检工具，**185 条是三个场景里的真实能力**。
 
 ## 三个场景
 
 | 场景 | 我在干什么 | 手册 | 命令数 |
 |---|---|---|---|
-| **场景 1 · 看状态** | 只读。回答"现在是什么情况"，不产生新数据 | [`docs/tasks/state_check.md`](../tasks/state_check.md) | 55 |
+| **场景 1 · 看状态** | 只读。回答"现在是什么情况"，不产生新数据 | [`docs/tasks/state_check.md`](../tasks/state_check.md) | 56 |
 | **场景 2 · 例行** | 按日/周/月推进数据与产出，有闸门、可续跑 | [`docs/tasks/daily_routine.md`](../tasks/daily_routine.md) | 49 |
 | **场景 3 · 研究与生成** | 造因子/造策略/取新数据，走"筛选→定证→回流→上线" | [`docs/tasks/research_loop.md`](../tasks/research_loop.md) | 80 |
 
@@ -49,13 +49,14 @@ argparse 的命令都有归属——要么落在某个场景的某一步里，�
 
 ## 覆盖明细
 
-### S1.1 — 场景1 · 数据面（10 条）
+### S1.1 — 场景1 · 数据面（11 条）
 
 | 命令 | 作用 | 备注 |
 |---|---|---|
 | `analysis-v2 data doctor` | 数据层健康总览：聚合 audit + field audit + freshness，单输出单退出码 |  |
 | `analysis-v2 data field list` | 列出注册字段（schema view） |  |
 | `analysis-v2 data freshness` | 检查所有数据表的新鲜度 | 同时是 S2.2 闸门判据 |
+| `analysis-v2 data meta describe` | 一处看完一张表：schema/主键/分区 + 读实现在哪 + 各源下载实现在哪 + 同步计划 |  |
 | `analysis-v2 data meta list-providers` | 列出各数据适配器提供的方法 |  |
 | `analysis-v2 data meta list-sources` | 列出所有可用数据适配器 |  |
 | `analysis-v2 data pool` | 查看股票池：按名称列出成分股代码 |  |
