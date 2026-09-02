@@ -307,7 +307,7 @@ argparse 的命令都有归属——要么落在某个场景的某一步里，�
 | `analysis-v2 backtest optimize` | 组合优化 |  |
 | `analysis-v2 backtest report` | 生成回测 Markdown 报告 |  |
 | `analysis-v2 backtest risk` | 风控分析（仅剩凯利公式仓位计算） |  |
-| `analysis-v2 backtest run` | 回测运行（单因子/批量/对比/步进/策略） |  |
+| `analysis-v2 backtest run` | 回测运行（单因子/批量/对比/步进/策略） | 事件驱动模式需 `uv sync --extra backtesting`（可选依赖 vectorbt） |
 | `analysis-v2 backtest sizing` | 仓位 sizing（Kelly） |  |
 | `analysis-v2 backtest sparse` | 稀疏信号分析 |  |
 | `analysis-v2 beta etf-alpha` | ETF+Alpha 两层策略回测 (ETF轮动→行业→选股+止损) |  |

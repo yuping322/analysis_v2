@@ -10,6 +10,14 @@ from __future__ import annotations
 # run_strategy_backtest / run_factor_strategy_backtest (ADR-0004/0005); this
 # module stays for callers that need genuine event-driven quantile signals
 # (see docs/adr/0005-backtest-execution-core-consolidation.md).
+#
+# OPTIONAL DEPENDENCY: this engine requires the `backtesting` extra
+# (`uv sync --extra backtesting`) because vectorbt is not installed by
+# default. Everything reachable from single_factor_backtest inherits that
+# requirement — cli_commands/backtest.py, runner.py (engine="vectorbt"),
+# comparison.py, walk_forward.py, sparse_signal.py, multi_factor.py.
+# The main execution path (strategy_runner.execute_weights) has no such
+# dependency; see ADR-0014 §2.
 import logging
 import warnings
 from collections import defaultdict
@@ -244,10 +252,13 @@ def single_factor_backtest(
     industry_map: dict[str, str] | None = None,
 ) -> BacktestResult:
     if not VECTORBT_AVAILABLE:
-        msg = "vectorbt not installed. Run: pip install analysis_v2[backtesting]"
-        raise ImportError(
-            msg
+        msg = (
+            "single_factor_backtest 需要可选依赖 vectorbt（事件驱动分位数回测引擎）。"
+            "安装：uv sync --extra backtesting。"
+            "若只需权重矩阵回测（固定周期调仓），改用 "
+            "analysis_v2.backtesting.run_strategy_backtest —— 它不需要 vectorbt。"
         )
+        raise ImportError(msg)
 
     if ohlcv.empty or (isinstance(factor, pd.Series) and factor.empty):
         return _empty_result("empty input")

@@ -1972,7 +1972,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     sub = p.add_subparsers(dest="action", required=True)
 
     # ── run (merged Layer 1: single | batch | compare | walkforward | strategy) ──
-    pr = sub.add_parser("run", help="回测运行（单因子/批量/对比/步进/策略）")
+    pr = sub.add_parser(
+        "run",
+        help=(
+            "回测运行（单因子/批量/对比/步进/策略）"
+            "；事件驱动模式需 uv sync --extra backtesting"
+        ),
+    )
     pr.add_argument(
         "--mode",
         choices=[

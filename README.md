@@ -357,10 +357,20 @@ analysis-v2 viz
 
 ## Quick Start
 
+### 安装
+
+```bash
+uv sync                            # 主链（因子 → 合成 → 建仓 → execute_weights 回测）
+uv sync --extra backtesting        # 额外装 vectorbt：事件驱动分位数回测引擎
+                                   # （backtest run 的事件驱动模式、runner.py 的
+                                   #   engine="vectorbt" 依赖它；主链不依赖）
+uv sync --all-extras               # 全部可选依赖
+```
+
 ### CLI 回测
 
 ```bash
-# 单因子回测
+# 单因子回测（事件驱动模式需 --extra backtesting）
 analysis-v2 backtest run \
     --factor rsi_14 \
     --symbols 600000.SH,000002.SZ \
