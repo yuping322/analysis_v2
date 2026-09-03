@@ -65,7 +65,19 @@ VERDICT_PASSED = "passed_gauntlet"  # 通过评测（未提供基准组合）
 
 @dataclass
 class GauntletThresholds:
-    """判定阈值 — 默认值即 CLAUDE.md 速查表的标准."""
+    """判定阈值 — 默认值即 CLAUDE.md 速查表的标准.
+
+    和 `evaluation/protocol/v1.yaml`（UnifiedEvaluator 证书用的阈值来源）
+    是两套故意不同的口径，不是同一件事的两份拷贝：这里是"要不要把这个
+    因子加进现有组合"的五步组合构建关卡（IC 检验 → 年度稳定性 → WFO OOS
+    Sharpe → 多空回测 → 对现有组合的边际贡献），protocol/v1.yaml 是"这个
+    因子本身能不能通过研究级统计认证"的单因子证书标准——两者衡量的对象
+    不同（组合边际贡献 vs 单因子统计显著性），窗口构造方法也不同
+    （train_ratio 切分 vs protocol 的月度 train/test/embargo），不能直接
+    拿数字对齐；一个因子完全可能通过其中一套、不通过另一套，这是设计
+    使然。真要统一判定口径需要研究侧决定"两套关卡到底要不要合并成一套
+    流程"，不是本文件能单方面拍板的阈值挪用。
+    """
 
     ic_min: float = 0.03  # 步骤1: IC_mean
     icir_min: float = 0.5  # 步骤1: ICIR = ic_mean / ic_std

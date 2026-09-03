@@ -21,7 +21,7 @@ TASK_DESCRIPTIONS: dict[str, str] = {
     "assess_market": "Run market assessment (same as analysis-v2 assess-run)",
     "eval_ic": "Quick factor IC evaluation",
     "eval_ic_decay": "IC decay analysis for forward lags",
-    "evaluate_factors": "Full factor evaluation: IC, group returns, correlation",
+    "evaluate_factors": "Batch factor metrics: IC, group returns, correlation (no pass/fail verdict — see certify_factor_full)",
     "load_factors": "Load cached factor panels",
     "load_market_data": "Load OHLCV market data as panels",
     "compute_factors": "Compute factors using factor_batch pipeline",
@@ -35,10 +35,11 @@ TASK_DESCRIPTIONS: dict[str, str] = {
     "screen_factors": "Fast batch IC screening — first-stage funnel for factor search",
     "walk_forward_ic": "IC-level walk-forward validation (factor-selection-grade)",
     "fdr_select": "FDR multiple-testing correction over a factor pool",
-    "certify_factor": "OOS certification — authoritative pass/fail gate for a factor",
+    "certify_factor": "OOS walk-forward certification only (one of ~8 gates — see certify_factor_full for the complete verdict)",
     "backtest_weights": "Backtest a weights matrix via the shared execution core",
     "eval_expression": "Evaluate a factor expression against a panel",
     "factor_manifest": "Per-factor coverage manifest over a date range",
+    "certify_factor_full": "Full certification via UnifiedEvaluator — the authoritative pass/fail verdict (all enabled gates)",
 }
 
 TASK_EXAMPLES: dict[str, str] = {
@@ -64,6 +65,7 @@ TASK_EXAMPLES: dict[str, str] = {
     "backtest_weights": 'do("backtest_weights", weights=weights_df, returns=returns_df)',
     "eval_expression": 'do("eval_expression", expression="rank(close / ts_mean(close, 20))", panel=panel)',
     "factor_manifest": 'do("factor_manifest", start="2026-01-01", end="2026-07-01")',
+    "certify_factor_full": 'do("certify_factor_full", factor=panel, close=close_panel, name="my_factor")',
 }
 
 _TASK_FNS_CACHE: dict[str, dict[str, Any]] = {}

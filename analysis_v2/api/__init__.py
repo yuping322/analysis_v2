@@ -25,6 +25,11 @@ do() 是统一入口，Agent 只需记住一个函数名：
                   backtest_weights, eval_expression, factor_manifest
                   （这七个签名由 tests/api/test_api_contract.py 锁，是 ADR-0006
                   对外承诺的稳定面；变更须同步 bump __api_version__ major）
+  全量认证       certify_factor_full —— 跑 UnifiedEvaluator 的完整 Gate 组合
+                  （quality_gate/dsr/pbo/neutralized_ic/lookahead/oos/fdr 等），
+                  是因子"是否真的认证通过"的权威结论；certify_factor 只跑
+                  OOS 一项，不要把它当成完整认证的替代（不在上面签名锁定
+                  集合内，暂未冻结）
 
 具体函数（do() 内部调用它们）：
 
@@ -496,7 +501,15 @@ def evaluate_factors(
     min_dates: int = 10,
     skip_deep: bool = True,
 ) -> dict[str, Any]:
-    """Full factor evaluation: IC, group returns, correlation, deep analysis.
+    """Batch factor metrics: IC, group returns, correlation, deep analysis.
+
+    Despite the name, this does **not** produce a certification verdict —
+    no PASS/WEAK/FAIL, no gates, nothing written to the research ledger.
+    It's a metrics dump (IC/decay/group-return/correlation numbers) for
+    quick comparison across many factors at once. For an actual pass/fail
+    certificate use :func:`certify_factor_full` (or :func:`screen_factors`
+    for a fast IC-only pre-screen, or :func:`certify_factor` for OOS
+    walk-forward specifically).
 
     Args:
         factor_panels: {factor_name: DataFrame(date x symbol)}
@@ -879,6 +892,7 @@ def do(what: str, **kwargs: Any) -> Any:
         "walk_forward_ic": run_walk_forward_ic,
         "fdr_select": fdr_select,
         "certify_factor": certify_factor,
+        "certify_factor_full": certify_factor_full,
         "backtest_weights": backtest_weights,
         "eval_expression": eval_expression,
         "factor_manifest": factor_manifest,
@@ -1461,12 +1475,23 @@ def certify_factor(
     horizon: int = 1,
     gates: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """OOS certification — the authoritative pass/fail gate for a factor.
+    """OOS certification — runs *only* the OOS walk-forward check.
 
     Delegates to :func:`analysis_v2.evaluation.reporting.oos_certificate.generate_oos_certificate`,
     which runs a purged walk-forward backtest internally. This is the slow,
     rigorous counterpart to :func:`screen_factors`: run it only on factors
     that already survived the fast screen (+ optional FDR selection).
+
+    Despite the name, this is **not** full certification: it is exactly one
+    of the ~8 gates :class:`analysis_v2.evaluation.reporting.unified.
+    UnifiedEvaluator` runs (quality_gate/dsr/pbo/neutralized_ic/lookahead/
+    adversarial/anti_overfit/fdr are not evaluated here). For a factor's
+    real, complete pass/fail verdict — the one that actually gets written
+    to the research ledger and is what a certificate means everywhere else
+    in this codebase — use :func:`certify_factor_full`. This function's
+    signature and return shape are ADR-0006 contract-locked (see
+    ``tests/api/test_api_contract.py``); it is kept as-is, not merged with
+    ``certify_factor_full``, to avoid a breaking change to that contract.
 
     Args:
         factor: date x symbol wide factor panel.
@@ -1506,6 +1531,58 @@ def certify_factor(
         gate_config=OOSGateConfig(**gate_kwargs),  # type: ignore[arg-type]  # heterogeneous dict unpack, values filtered by key above
     )
     cert = generate_oos_certificate(factor, close, config=config)
+    return cert.to_dict()
+
+
+def certify_factor_full(
+    factor: pd.DataFrame,
+    close: pd.DataFrame,
+    *,
+    name: str = "factor",
+    universe: str = "csi500",
+    horizon: int = 1,
+    record: bool = False,
+) -> dict[str, Any]:
+    """Full certification — runs every enabled gate via UnifiedEvaluator,
+    the actual single source of truth for a factor's pass/fail verdict.
+
+    Unlike :func:`certify_factor` (OOS walk-forward only), this runs the
+    complete gate suite (quality_gate/dsr/pbo/neutralized_ic/lookahead/
+    oos/adversarial/anti_overfit/fdr — whichever are enabled by protocol
+    default) and returns the same certificate shape every other entry
+    point in this codebase produces
+    (:meth:`analysis_v2.evaluation.unified_types.FactorCertificate.to_dict`).
+    Use this when you need the real verdict; use ``certify_factor`` only
+    when you specifically want the OOS check in isolation and nothing
+    else.
+
+    Not part of the ADR-0006 contract-locked API-facade-v1 set (see module
+    docstring) — new, so not yet signature-frozen.
+
+    Args:
+        factor: date x symbol wide factor panel.
+        close: date x symbol close-price panel.
+        name: factor name recorded on the certificate / ledger.
+        universe: stock pool identifier (see protocol/v1.yaml pool config).
+        horizon: forward-return horizon in trading days.
+        record: if True, writes this evaluation to the research ledger
+            (counts toward DSR's N — see UnifiedEvaluator.evaluate's
+            docstring). Defaults to False: exploratory API calls should
+            not silently pollute the audit trail; pass True for a formal
+            submission.
+
+    Returns:
+        dict — ``FactorCertificate.to_dict()``: ``factor_name``,
+        ``status`` (PASS/WEAK/FAIL), ``grade``, ``score``, ``gates``
+        (per-gate passed/score/warnings), ``recommendations``,
+        ``warnings``, ``failure_reasons``.
+    """
+    from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
+    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+
+    spec = FactorSpec(name=name, panel=factor, universe=universe, horizon=horizon)
+    evaluator = UnifiedEvaluator(config=UnifiedConfig.from_protocol())
+    cert = evaluator.evaluate(spec, close_data=close, record=record)
     return cert.to_dict()
 
 
@@ -1716,6 +1793,8 @@ __all__ = [
     "backtest_weights",
     "eval_expression",
     "factor_manifest",
+    # ── 全量认证（不在上面的契约锁定集合内，签名未冻结）──
+    "certify_factor_full",
     # ── W6-MVP: 行业信号 ──
     "IndustrySignal",
     "export_signals_csv",
