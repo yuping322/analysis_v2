@@ -147,16 +147,21 @@ class CostGate(Gate):
             result = evaluate_signal_net_of_gap(
                 signal_returns, gap_model=GapCostModel(config=cfg)
             )
-            result["slippage_used"] = slippage
-            result["avg_daily_volume"] = avg_daily_volume
 
             passed = bool(result["net_sharpe"] > 0 and result["alpha_survives"])
+
+            # evidence 单独构造：evaluate_signal_net_of_gap 的返回值是
+            # dict[str, float | bool]，avg_daily_volume 可能是 None（拿不到
+            # 成交额面板时），不往那个 dict 里塞跟它类型不兼容的值。
+            evidence: dict[str, Any] = dict(result)
+            evidence["slippage_used"] = slippage
+            evidence["avg_daily_volume"] = avg_daily_volume
 
             return GR(
                 gate_name=self.name,
                 passed=passed,
                 score=float(result["net_sharpe"]),
-                evidence=result,
+                evidence=evidence,
                 warnings=(
                     []
                     if passed

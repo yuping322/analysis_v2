@@ -33,11 +33,12 @@ def test_quantize_factor_does_not_raise_on_ordinary_data():
     factor = pd.DataFrame(rng.normal(size=(40, 25)), index=dates, columns=cols)
 
     labels = quantize_factor(factor, quantiles=5)
-    valid = labels.stack().dropna()
+    valid = labels.to_numpy(dtype="float64", na_value=np.nan)
+    valid = valid[~np.isnan(valid)]
     assert valid.min() >= 1
     assert valid.max() <= 5
     # every label must be a whole number (1..5), not a leftover fraction
-    assert (valid == valid.astype(int)).all()
+    assert np.array_equal(valid, np.floor(valid))
 
 
 def test_turnover_ratio_is_bounded_fraction():

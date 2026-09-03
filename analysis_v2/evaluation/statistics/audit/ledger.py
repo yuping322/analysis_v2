@@ -31,9 +31,14 @@ from typing import Any
 from analysis_v2.core.config import PROJECT_ROOT, TEMP_EVALUATION_DIR
 
 try:
-    import fcntl
+    import fcntl as _fcntl_mod
 except ImportError:  # pragma: no cover — fcntl is POSIX-only
-    fcntl = None  # type: ignore[assignment]
+    _fcntl_mod = None  # type: ignore[assignment]
+
+#: POSIX 文件锁模块，非 POSIX 系统上为 None（见 _cross_process_lock）。
+#: 显式标注 Any：mypy 在 POSIX 上会把 import 成功的分支当成唯一可能，
+#: 从而把 `if fcntl is None` 判成 unreachable。
+fcntl: Any = _fcntl_mod
 
 logger = logging.getLogger(__name__)
 

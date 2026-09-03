@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import analysis_v2.backtesting  # noqa: F401 — registers backtest_hooks
+import analysis_v2.backtesting  # registers backtest_hooks (import for side effect)
 from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
 from analysis_v2.evaluation.unified_types import UnifiedConfig
 

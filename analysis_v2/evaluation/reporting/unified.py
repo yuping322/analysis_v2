@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -383,7 +384,7 @@ class UnifiedEvaluator:
 
     def evaluate_batch(
         self,
-        specs: list[FactorSpec | dict[str, Any]],
+        specs: Sequence[FactorSpec | dict[str, Any]],
         close_data: pd.DataFrame | None = None,
         *,
         record: bool = False,
@@ -407,17 +408,20 @@ class UnifiedEvaluator:
             return []
 
         n = len(specs)
-        results: list[FactorCertificate | None] = [None] * n
+        slots: list[FactorCertificate | None] = [None] * n
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(n, 8)) as pool:
             fut = {
                 pool.submit(self._evaluate_core_safe, spec, close_data): i
                 for i, spec in enumerate(specs)
             }
             for f in concurrent.futures.as_completed(fut):
-                results[fut[f]] = f.result()
+                slots[fut[f]] = f.result()
 
-        # results 现在按 specs 的原始顺序排列（不是线程完成顺序）——调用方按下标
+        # 每个 future 都会返回一张证书（_evaluate_core_safe 内部兜底，不抛
+        # 异常），所以这里不会有空槽；显式收窄类型，不让 None 漏进下游。
+        # results 按 specs 的原始顺序排列（不是线程完成顺序）——调用方按下标
         # 或 cert.spec 对应回自己的候选时不必再猜并发调度顺序。
+        results = [cert for cert in slots if cert is not None]
         return self._finalize_batch(results, record=record)
 
     def _finalize_batch(

@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-import analysis_v2.backtesting  # noqa: F401 — registers backtest_hooks
+import analysis_v2.backtesting  # registers backtest_hooks (import for side effect)
 from analysis_v2.api import certify_factor_full, do
 
 
