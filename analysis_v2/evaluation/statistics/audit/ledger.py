@@ -23,11 +23,17 @@ import logging
 import subprocess
 import threading
 from collections import defaultdict
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from analysis_v2.core.config import PROJECT_ROOT, TEMP_EVALUATION_DIR
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover — fcntl is POSIX-only
+    fcntl = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +58,31 @@ def _lock_for(path: Path) -> threading.Lock:
     """
     with _LOCKS_GUARD:
         return _LOCKS[str(path.resolve())]
+
+
+@contextmanager
+def _cross_process_lock(path: Path):
+    """POSIX 文件锁（fcntl.flock），覆盖 threading.Lock 管不到的场景：两个
+    独立 CLI 进程同时跑（比如手动跑撞上 cron），各自的 _lock_for() 是不同
+    进程里的不同锁对象，互相不认识，仍然可能在"读上一行 hash → 写新行"
+    之间产生竞态，让两条记录共用同一个 prev_hash，之后 verify_chain() 间歇性
+    失败。
+
+    fcntl 不可用（非 POSIX 系统）时退化为 no-op——那种环境下只剩进程内的
+    _lock_for，仍然覆盖同进程 ThreadPoolExecutor 的竞态，只是失去跨进程
+    保护。
+    """
+    if fcntl is None:
+        yield
+        return
+    lock_path = path.with_suffix(path.suffix + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(lock_path, "a") as lf:
+        fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
 
 
 def _git_sha() -> str:
@@ -100,12 +131,13 @@ class Ledger:
         score: float | None = None,
         extra: dict[str, Any] | None = None,
     ) -> str:
-        """向账本追加一条提交记录（进程内按路径加锁）。返回 content_hash。
+        """向账本追加一条提交记录（进程内 + 跨进程加锁）。返回 content_hash。
 
         锁必须覆盖 "读上一行 hash → 写新行" 整段，否则并发写会让多行共用同一个
-        prev_hash，哈希链断裂。
+        prev_hash，哈希链断裂。同时持有进程内锁（覆盖同进程 ThreadPoolExecutor
+        竞态）和跨进程文件锁（覆盖两个独立 CLI 进程同时跑的场景）。
         """
-        with _lock_for(self._path):
+        with _lock_for(self._path), _cross_process_lock(self._path):
             prev_hash = self._last_hash()
             entry: dict[str, Any] = {
                 "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -135,18 +167,25 @@ class Ledger:
         return [json.loads(line) for line in lines[-n:]]
 
     def iter_all(self) -> list[dict[str, Any]]:
-        """返回全部记录。"""
-        if not self._path.exists():
-            return []
-        return [
-            json.loads(line) for line in self._path.read_text().strip().splitlines()
-        ]
+        """返回全部记录（与 append() 共享同一把进程内锁——DSRGate 等调用方
+        在 evaluate_batch() 的 ThreadPoolExecutor 里跑，会有多个因子并发
+        append()，读端不加锁会读到写到一半的状态）。"""
+        with _lock_for(self._path):
+            if not self._path.exists():
+                return []
+            return [
+                json.loads(line)
+                for line in self._path.read_text().strip().splitlines()
+            ]
 
     def count(self) -> int:
-        """记录总数。"""
-        if not self._path.exists():
-            return 0
-        return len(self._path.read_text().strip().splitlines())
+        """记录总数（与 append() 共享同一把进程内锁，理由同 iter_all()——
+        DSRGate 的 n_trials 直接读这个值，加锁前在并发 evaluate_batch() 里
+        结果依调度顺序而不确定）。"""
+        with _lock_for(self._path):
+            if not self._path.exists():
+                return 0
+            return len(self._path.read_text().strip().splitlines())
 
     def count_by_factor(self) -> dict[str, int]:
         """每个因子的提交次数。"""

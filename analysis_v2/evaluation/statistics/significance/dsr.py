@@ -9,6 +9,16 @@ DSR 校正了多重检验对 Sharpe Ratio 的通胀效应。
 
 用法：
     dsr, p_value = compute_dsr(ic_series, n_trials=42)
+
+**口径提醒（容易踩的坑）**：这里的 `compute_dsr` 返回的是原始 deflated
+z-score（无界，可正可负），**不是**教科书 Bailey-López de Prado 定义里的
+DSR 概率 Φ(z)（有界于 [0,1]，通常拿 0.95 当阈值）。本仓库内部自洽——
+`protocol/v1.yaml` 的 `statistical_tests.overfitting.dsr_threshold: 0.0`
+和 `gates/dsr_gate.py` 都是按 z-score 尺度在用这个值——但如果哪天要把阈值
+"按教科书 DSR 惯例改成 0.95"，那是在对一个 z-score 应用 Φ(z) 概率的阈值，
+会悄悄地几乎永远判不过（z-score 极少超过 0.95）。要改成标准概率口径，
+得同时把这个函数的返回值包一层 `scipy.stats.norm.cdf(z_score)`，并把
+`dsr_threshold` 同步改到 [0,1] 的尺度——两处必须一起改，不能只改一处。
 """
 
 from __future__ import annotations

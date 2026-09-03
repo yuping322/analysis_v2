@@ -41,8 +41,19 @@ DSR_THRESHOLD = _protocol_dsr_threshold()
 class DSRGate(Gate):
     """Deflated Sharpe Ratio 过拟合检验。"""
 
-    def __init__(self, threshold: float = DSR_THRESHOLD, **config: Any):
+    def __init__(
+        self,
+        threshold: float = DSR_THRESHOLD,
+        max_n_trials: int | None = None,
+        **config: Any,
+    ):
         self._threshold = threshold
+        # 默认不截断：ledger 是"看过多少候选"的真实计数，长期运行的研究
+        # 项目会超过任何固定上限，截断会让 N 停止随真实搜索空间增长，
+        # 恰好在候选看得最多、最需要强校正的时候削弱校正力度。需要上限时
+        # （比如担心极端 N 下 deflation 数值不稳）可通过 gate_configs
+        # 显式传 max_n_trials。
+        self._max_n_trials = max_n_trials
         self._config = config
 
     @property
@@ -68,7 +79,8 @@ class DSRGate(Gate):
         # 从账本获取真实 N（见上方模块 docstring：语义上应含 scan+submit 全量）
         ledger = Ledger(path=self._config.get("ledger_path"))
         n_trials = max(1, ledger.count())
-        n_trials = min(n_trials, 2000)  # 上限防过爆
+        if self._max_n_trials is not None:
+            n_trials = min(n_trials, self._max_n_trials)
 
         dsr_val, p_val = compute_dsr(np.asarray(ic_series, dtype=float), n_trials)
         passed = dsr_val >= self._threshold

@@ -374,6 +374,12 @@ class UnifiedEvaluator:
             )
         except Exception as e:
             logger.warning("Ledger append failed for '%s': %s", spec.name, e)
+            # 不只记日志——日志会被过滤/轮转掉，证书本身应该能看出"这次的
+            # 审计轨迹没写成功"。DSR 之后读到的 n_trials 会因此悄悄偏少一次，
+            # 这个标记至少让报告/dashboard 能看见风险，而不是无声地信任一个
+            # 实际上没被记账的证书。
+            cert.audit_degraded = True
+            cert.warnings.append(f"ledger append failed, audit trail incomplete: {e}")
 
     def evaluate_batch(
         self,

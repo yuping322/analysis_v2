@@ -236,6 +236,12 @@ class FactorCertificate:
     # 账本回执（record=True 时由 UnifiedEvaluator.evaluate 写入）
     ledger_hash: str | None = None
 
+    # True 表示 record=True 但 ledger.append() 失败——这次评估没有真正计入
+    # 账本，DSR 后续读到的 n_trials 会悄悄偏少一次。旧版本只把这个失败记
+    # 一行 warning 日志，证书本身看起来和正常记账的证书没有区别；现在这个
+    # 字段让报告/dashboard 能看见"这次的审计轨迹是不完整的"。
+    audit_degraded: bool = False
+
     # 核心 IC / 分组分析（来自 QualityGate）
     quality_gate_result: Any = None  # QualityGateResult
     score_result: Any = None  # FactorScore

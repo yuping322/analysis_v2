@@ -116,24 +116,34 @@ class EvalDirectory:
         return path
 
     def pick_next_incoming(self) -> str | None:
-        batches = self.list_batches(self.INCOMING)
-        if not batches:
-            return None
-        batch = batches[0]
-        src = self.incoming_path(batch.batch_id)
-        dst = self.processing_path(batch.batch_id)
-        dst.mkdir(parents=True, exist_ok=True)
-        for item in src.iterdir():
-            if item.is_file():
-                shutil.copy2(item, dst / item.name)
-        state = self._read_state(dst) or BatchState(
-            batch_id=batch.batch_id, status=self.PROCESSING
-        )
-        state.status = self.PROCESSING
-        state.source = batch.source
-        self._write_state(dst, state)
-        shutil.rmtree(src)
-        return batch.batch_id
+        """挑一个 incoming 批次转入 processing。
+
+        用 `rename`（同一文件系统下的原子操作）取代旧的
+        "list → mkdir → 逐文件 copy2 → rmtree(src)"：多个调用者（比如两个
+        CLI 进程同时轮询同一个 `--eval-root`）会在 `list_batches()` 之后
+        看到同一个候选，旧实现里两边都会去 copy、都会对同一个 `src` 目录
+        `rmtree`——窗口期内可能重复处理这个批次，或者后一个 `rmtree` 撞见
+        目录已被对方删掉而抛 `FileNotFoundError`。`rename` 后只有一个进程
+        能成功抢到这个批次，另一个在捕获到失败时继续尝试下一个候选，而不是
+        整体失败。
+        """
+        for batch in self.list_batches(self.INCOMING):
+            src = self.incoming_path(batch.batch_id)
+            dst = self.processing_path(batch.batch_id)
+            try:
+                src.rename(dst)
+            except OSError:
+                # 已被另一个进程抢先 rename 走，或目标目录非空冲突——
+                # 跳到下一个候选，而不是让整个 pick 失败。
+                continue
+            state = self._read_state(dst) or BatchState(
+                batch_id=batch.batch_id, status=self.PROCESSING
+            )
+            state.status = self.PROCESSING
+            state.source = batch.source
+            self._write_state(dst, state)
+            return batch.batch_id
+        return None
 
     def complete_batch(
         self,
