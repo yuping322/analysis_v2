@@ -77,6 +77,37 @@ class CalendarGate(Gate):
                 result[i] = True
         return result
 
+    @staticmethod
+    def _apply_bh_correction(calendar_breakdown: dict[str, dict]) -> None:
+        """给每个日历效应的 t_stat 算双侧 p 值，跑 BH 多重检验校正，把
+        `p_value` / `p_value_bh` / `significant_bh` 写回 calendar_breakdown。
+        """
+        from scipy.stats import norm
+
+        from analysis_v2.evaluation.statistics.significance.fdr import FDRController
+
+        names = list(calendar_breakdown.keys())
+        raw_p = [
+            float(2 * (1 - norm.cdf(abs(calendar_breakdown[n]["t_stat"]))))
+            for n in names
+        ]
+
+        if len(raw_p) >= 2:
+            result = FDRController(config={"alpha": 0.05, "min_tests": 2})
+            fdr_result = result.correct_multiple_testing(
+                raw_p, method="benjamini_hochberg"
+            )
+            corrected_p = [float(p) for p in fdr_result.corrected_pvalues]
+            rejected = [bool(r) for r in fdr_result.rejected]
+        else:
+            corrected_p = raw_p
+            rejected = [p < 0.05 for p in raw_p]
+
+        for name, p_raw, p_bh, sig in zip(names, raw_p, corrected_p, rejected, strict=True):
+            calendar_breakdown[name]["p_value"] = round(p_raw, 6)
+            calendar_breakdown[name]["p_value_bh"] = round(p_bh, 6)
+            calendar_breakdown[name]["significant_bh"] = sig
+
     def evaluate(self, ctx: GateContext) -> GateResult:
         from analysis_v2.evaluation.unified_types import GateResult as GR
 
@@ -194,13 +225,24 @@ class CalendarGate(Gate):
                 ],
             )
 
-        passed = any(abs(v["t_stat"]) > 1.96 for v in calendar_breakdown.values())
+        # 5 个日历效应各自在 5% 显著性水平下独立检验，任一显著就判定
+        # passed 时，至少一个假阳性的概率是 1-(0.95)^5 ≈ 22.6%——不做多重
+        # 检验校正会系统性地把噪声报成"检测到显著日历效应"。用同一套
+        # FDRController（跟 fdr_gate.py 阻断证书裁决用的是同一个实现）做
+        # BH 校正；min_tests 覆盖成 2（默认 10 对最多 5 个日历类别毫无意义，
+        # 会导致校正永远走"样本太少不做校正"的兜底分支）。
+        self._apply_bh_correction(calendar_breakdown)
+
+        passed = any(v["significant_bh"] for v in calendar_breakdown.values())
         score = max_abs_event_ic
 
         recommendations = []
         if best_event and passed:
             t_val = calendar_breakdown[best_event]["t_stat"]
-            recommendations.append(f"检测到显著日历效应: {best_event} (t={t_val:.2f})")
+            p_bh = calendar_breakdown[best_event]["p_value_bh"]
+            recommendations.append(
+                f"检测到显著日历效应: {best_event} (t={t_val:.2f}, BH校正后p={p_bh:.4f})"
+            )
 
         return GR(
             gate_name="calendar",

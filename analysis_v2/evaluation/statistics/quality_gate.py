@@ -91,6 +91,11 @@ def quantize_factor(
     # 向量化实现，避免逐行 Python 循环 O(n²)
     ranks = factor_data.rank(axis=1, pct=True)
     result = (ranks * quantiles).clip(0, quantiles - 1e-10)
+    # np.floor 后才是合法的整数分位标号（0..quantiles-1）——之前少了这一步，
+    # `.astype("Int64")` 是安全转换，遇到 2.73 这种非整数浮点值会直接抛
+    # TypeError，而不是像 int() 那样截断，这个函数在没有单测覆盖的情况下
+    # 一直是坏的（本仓库里此前没有任何调用方）。
+    result = np.floor(result)
     return result.where(result.notna(), pd.NA).astype("Int64") + 1
 
 
@@ -651,14 +656,24 @@ class QualityAnalyzer:
         return status
 
     def _calculate_turnover_ratio(self, factor_panel: pd.DataFrame) -> float:
+        """顶部分位持仓换手率（standard/alphalens 口径）。
+
+        之前这里用 `mean(|Δfactor|) / mean(|factor|)` 当换手率代理——那是
+        因子取值本身逐日变化的幅度，不是"如果按这个因子选股，持仓会换手
+        多少"。真正的持仓换手率取决于顶部分位成分股的进出，跟因子数值的
+        绝对变化幅度不是一回事：因子值可以剧烈波动但排名（进而顶部分位
+        成分）完全不变，也可以数值几乎不变但排名互换导致持仓全换——旧
+        代理在这两种情况下都会算错。本模块顶部已经有正确实现
+        `quantile_turnover()`（标准 alphalens 口径：顶部分位成分股集合的
+        日度进出比例），改用它而不是维护两套换手率定义。
+        """
         if len(factor_panel) < 2:
             return 0
 
-        changes = factor_panel.diff().abs()
-        avg_change = changes.mean().mean()
-
-        avg_value = factor_panel.abs().mean().mean()
-        return avg_change / avg_value if avg_value > 0 else 0
+        n_quantiles = 5
+        quantile_labels = quantize_factor(factor_panel, quantiles=n_quantiles)
+        top_turnover = quantile_turnover(quantile_labels, quantile=n_quantiles)
+        return float(top_turnover.mean()) if len(top_turnover) > 0 else 0.0
 
 
 # [SHIM] 旧名兼容别名 — 新代码请用 QualityAnalyzer。

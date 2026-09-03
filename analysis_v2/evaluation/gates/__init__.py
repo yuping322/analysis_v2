@@ -20,6 +20,8 @@
   - cost            ← 费后信号存活检验（scope=factor, advisory）
   - adversarial     ← 对抗验证（scope=factor, advisory）
   - anti_overfit    ← 多维度过拟合统计电池（scope=factor, advisory）
+  - lookahead       ← 前视/未来函数检测：PIT 审计 + lookahead 多探测器
+                       （scope=factor, blocking）
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ from .cross_asset_gate import CrossAssetGate as _CASSET
 from .cross_pool_gate import CrossPoolGate as _CPOOL
 from .dsr_gate import DSRGate as _DSR
 from .fdr_gate import FDRGate as _FDR
+from .lookahead_gate import LookaheadGate as _LOOKAHEAD
 from .neutralized_ic_gate import NeutralizedICGate as _NEUTIC
 from .oos_gate import OOSGateWrapper as _OOSW
 from .pbo_gate import PBOGate as _PBO
@@ -59,6 +62,7 @@ register_gate(_DSR)
 register_gate(_PBO)
 register_gate(_NEUTIC)
 register_gate(_COST)
+register_gate(_LOOKAHEAD)
 
 __all__ = [
     "AdversarialGate",
@@ -72,6 +76,7 @@ __all__ = [
     "FDRGate",
     "Gate",
     "GateRegistry",
+    "LookaheadGate",
     "NeutralizedICGate",
     "OOSGateWrapper",
     "PBOGate",
@@ -97,3 +102,4 @@ DSRGate = _DSR
 PBOGate = _PBO
 NeutralizedICGate = _NEUTIC
 CostGate = _COST
+LookaheadGate = _LOOKAHEAD

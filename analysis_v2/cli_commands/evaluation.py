@@ -170,6 +170,9 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
                     "dsr",
                     "pbo",
                     "oos",
+                    # 前视/未来函数检测（blocking）——evaluate-batch 是正式候选
+                    # 认证路径，一个有未来函数泄漏的候选不应该能拿到 PASS。
+                    "lookahead",
                 ],
                 gate_configs={
                     "oos": {
