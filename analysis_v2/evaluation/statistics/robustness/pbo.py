@@ -1,15 +1,34 @@
-"""Probability of Backtest Overfitting (PBO) — López de Prado (2019) 自适应实现。
+"""Probability of Backtest Overfitting (PBO) — 单因子 IS/OOS 退化的 Bootstrap 检验。
 
-PBO 通过 Bootstrap 重采样 IC 序列来估计真实因子过拟合的概率:
-  每次重采样从 IC 序列中随机抽取 IS 和 OOS 段, 观察"过拟合模式"
-  (IS 表现好但 OOS 表现差) 的出现频率。
+López de Prado 原版 CSCV (Combinatorially Symmetric Cross-Validation) 是为
+"N 个策略 × T 期收益矩阵"设计的：对 S 个时间分块做 C(S, S/2) 种 IS/OOS 组合，
+每种组合里选出 IS 表现最好的策略，看它的 OOS 排名是否掉到中位数以下。这套
+排名逻辑天然需要 N ≥ 2 个可比策略——单因子（N=1）时排名退化成常数，CSCV
+不适用。
 
-对于单因子评估, 用 Bootstrap 替代合成因子排名是经典做法,
-速度比 Monte Carlo 洗牌快 ~1000 倍, 结果等价。
+本模块面向的是单因子场景（一条 IC 时间序列，不是多策略矩阵），所以做的是
+一个更朴素但目标一致的检验："IS 段看起来有效的因子，OOS 段的真实边际是否
+经不起检验" —— 用 Bootstrap 重采样 OOS IC 序列，估计 P(OOS 真实表现和 IS
+方向相反或不可分辨于零)。这个概率越高，越说明 IS 段的表现是拟合出来的
+假象而非真实可复现的边际，用 PBO 这个名字延续同一套"过拟合概率"语义，但
+不等价于原版 CSCV 算法，见下方 compute_pbo 文档字符串。
+
+一个更早的实现版本把 Bootstrap 重采样出的 IS/OOS 均值拿去跟"这批数据自己
+的样本均值"比较（`boot_is >= real_is_ic and boot_oos < real_oos_ic`）——
+这个比较在数学上和真实过拟合程度无关：任意重采样分布关于其自身样本均值
+近似对称，`P(boot_is >= real_is_ic) ≈ 0.5` 且 `P(boot_oos < real_oos_ic) ≈ 0.5`
+对任何数据都成立，独立相乘后 PBO 恒定卡在 ~0.25 附近（已用合成场景数值
+验证：健壮 0.270、过拟合 0.243、极端过拟合 0.246、纯噪声 0.240——全部
+<0.5 判 PASS，也就是这道闸门实际上从不会失败）。现在的实现改为让 Bootstrap
+只重采样 OOS 段本身，检验它是否显著地落在与 IS 方向相反的一侧，不再拿
+重采样结果去跟同一份数据的样本均值做自我比较。
 
 参考:
+    Bailey, Borwein, López de Prado & Zhu (2014) "The Probability of Backtest
+    Overfitting"（原版 CSCV，多策略矩阵）
     López de Prado & Lewis (2019) "Detection of False Investment Strategies
-    using Unsupervised Learning Methods"
+    using Unsupervised Learning Methods"（本模块 compute_pbo_monte_carlo 的
+    合成因子排名思路来源，同样是单因子場景下的简化替代，非原版 CSCV）
 """
 
 from __future__ import annotations
@@ -31,14 +50,17 @@ def compute_pbo(
     random_state: int = 42,
     method: str = "bootstrap",
 ) -> tuple[float, dict[str, Any]]:
-    """计算 Probability of Backtest Overfitting (PBO)。
+    """计算 Probability of Backtest Overfitting (PBO)——单因子简化版，见模块文档。
 
     PBO ∈ [0, 1]: 值越低表示因子越不可能过拟合。
     PBO < 0.5 → 不太可能过拟合
     PBO ≥ 0.5 → 可能过拟合
 
     方法:
-      Bootstrap IC 序列, 统计"IS 好 OOS 差"模式的出现频率。
+      Bootstrap 重采样 OOS 段 IC 序列（不重采样 IS 段，也不拿重采样结果去跟
+      样本均值自我比较——那是旧实现的 bug，见模块文档），估计
+      P(OOS 真实 IC 与 IS 段方向相反，或不可分辨于零)。IS 段只用来确定
+      "因子在 IS 段声称的方向"这一个符号，不参与 Bootstrap 抽样。
 
     Args:
         factor_panel: date × symbol 因子面板。
@@ -89,19 +111,23 @@ def compute_pbo(
     real_is_ic = float(np.mean(is_ic_vals))
     real_oos_ic = float(np.mean(oos_ic_vals))
 
-    # ── Bootstrap PBO ──
+    # ── Bootstrap PBO：只重采样 OOS 段，检验它是否显著地落在与 IS 方向
+    # 相反（或不可分辨于零）的一侧。IS 段只用来确定符号，不参与重采样——
+    # 拿重采样结果去跟同一份数据的样本均值比较（旧实现）在数学上和过拟合
+    # 程度无关，见模块文档。 ──
     rng = np.random.RandomState(random_state)
     n_is = len(is_ic_vals)
     n_oos = len(oos_ic_vals)
+    is_sign = 1.0 if real_is_ic >= 0 else -1.0
 
     overfit_count = 0
     for _ in range(n_bootstrap):
-        # Bootstrap 重采样: 有放回地从 IS 和 OOS IC 取值
-        boot_is = np.mean(rng.choice(is_ic_vals, size=n_is, replace=True))
         boot_oos = np.mean(rng.choice(oos_ic_vals, size=n_oos, replace=True))
-
-        # 过拟合模式: bootstrap 的 IS ≥ 真实 IS 但 OOS < 真实 OOS
-        if boot_is >= real_is_ic and boot_oos < real_oos_ic:
+        # 过拟合信号：OOS 重采样均值没有确认 IS 段声称的方向（含不可分辨于零）
+        if is_sign >= 0:
+            if boot_oos <= 0:
+                overfit_count += 1
+        elif boot_oos >= 0:
             overfit_count += 1
 
     pbo = overfit_count / n_bootstrap

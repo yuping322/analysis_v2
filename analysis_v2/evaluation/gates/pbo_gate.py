@@ -1,6 +1,8 @@
 """PBOGate — Probability of Backtest Overfitting (PBO) Gate。
 
-使用 Bootstrap 方法 (López de Prado 2019) 计算因子在 OOS 中的过拟合概率。
+用 Bootstrap 方法估计因子 OOS 表现是否确认了 IS 段声称的方向（单因子场景
+下的简化替代，非 López de Prado 原版多策略 CSCV，见
+statistics/robustness/pbo.py 模块文档）。
 PBO < 0.5 → 不太可能过拟合 → passed
 PBO ≥ 0.5 → 可能过拟合 → failed
 """
