@@ -13,6 +13,7 @@ advisory：协议要求"参考年化成本 3-4%"，这里给出的是费后信�
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 from analysis_v2.evaluation.gates.base import Gate
@@ -35,13 +36,54 @@ class CostGate(Gate):
     ):
         self._commission = commission
         self._stamp_tax = stamp_tax
-        tiers = slippage_tiers or []
-        self._slippage = tiers[0]["rate"] if tiers else 0.001
+        self._slippage_tiers = slippage_tiers or []
         self._config = config
 
     @property
     def name(self) -> str:
         return "cost"
+
+    def _select_slippage_rate(self, avg_daily_volume: float | None) -> float:
+        """按协议 cost.slippage_tiers 的 condition（如
+        "avg_daily_volume >= 500000000"）选流动性档，而不是固定用第一档
+        （最优流动性）——之前的实现不管因子实际交易的标的流动性如何，一律
+        按 tiers[0] 定价，系统性低估了流动性差的因子的真实交易成本。
+
+        拿不到成交额估计时退回最后一档（协议里流动性最差、成本最高的
+        那档，通常 condition 为 null 作为兜底）——宁可高估成本，也不要在
+        缺数据时悄悄按最优档放行。
+        """
+        if not self._slippage_tiers:
+            return 0.001
+        if avg_daily_volume is not None:
+            for tier in self._slippage_tiers:
+                condition = tier.get("condition")
+                if condition is None:
+                    return float(tier["rate"])
+                match = re.match(
+                    r"\s*avg_daily_volume\s*>=\s*([\d.]+)\s*", str(condition)
+                )
+                if match and avg_daily_volume >= float(match.group(1)):
+                    return float(tier["rate"])
+        return float(self._slippage_tiers[-1].get("rate", 0.001))
+
+    def _estimate_avg_daily_volume(self, ctx: GateContext) -> float | None:
+        """因子实际覆盖到的股票在评估窗口内的日均成交额——不是全市场均值，
+        反映的是这个因子真实会去交易的那部分流动性。"""
+        import numpy as np
+
+        amount_panel = ctx.cache.get("amount_panel")
+        factor = ctx.factor_panel
+        if amount_panel is None or factor is None or amount_panel.empty:
+            return None
+        covered_cols = factor.columns.intersection(amount_panel.columns)
+        if len(covered_cols) == 0:
+            return None
+        daily_mean = amount_panel[covered_cols].mean(axis=1)
+        daily_mean = daily_mean[np.isfinite(daily_mean)]
+        if len(daily_mean) == 0:
+            return None
+        return float(daily_mean.mean())
 
     def _spread_returns(self, ctx: GateContext) -> Any:
         import numpy as np
@@ -95,14 +137,18 @@ class CostGate(Gate):
                     warnings=["Insufficient spread-return series for cost evaluation"],
                 )
 
+            avg_daily_volume = self._estimate_avg_daily_volume(ctx)
+            slippage = self._select_slippage_rate(avg_daily_volume)
             cfg = GapCostConfig(
                 commission_bps=round(self._commission * 10000),
                 stamp_bps=round(self._stamp_tax * 10000),
-                slippage_bps=round(self._slippage * 10000),
+                slippage_bps=round(slippage * 10000),
             )
             result = evaluate_signal_net_of_gap(
                 signal_returns, gap_model=GapCostModel(config=cfg)
             )
+            result["slippage_used"] = slippage
+            result["avg_daily_volume"] = avg_daily_volume
 
             passed = bool(result["net_sharpe"] > 0 and result["alpha_survives"])
 
@@ -116,7 +162,8 @@ class CostGate(Gate):
                     if passed
                     else [
                         f"费后 Sharpe={result['net_sharpe']:.3f}"
-                        f"（费前 {result['gross_sharpe']:.3f}），协议成本模型下信号强度不足"
+                        f"（费前 {result['gross_sharpe']:.3f}，滑点档 {slippage:.4f}），"
+                        "协议成本模型下信号强度不足"
                     ]
                 ),
             )

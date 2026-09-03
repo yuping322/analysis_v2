@@ -313,10 +313,15 @@ class PackageIO:
                 aggfunc="first",
             )
             pivot = pivot.reindex(index=dates, columns=stocks)
+            # 保留 NaN——一个因子在某天/某只股票缺值（退市、停牌、财务数据
+            # 缺失）是合法状态，fillna(0) 把它变成一个"真实的 0"，会系统性
+            # 拉偏覆盖率低的因子的 IC/分组收益计算（下游 _load_factors_data
+            # 用 pd.DataFrame(...) 重建面板时，NaN 会被 IC/分组收益计算正确
+            # 跳过，0 不会）。
             result[fid] = {
                 "index": [str(d) for d in dates],
                 "columns": list(stocks),
-                "values": pivot.fillna(0).values.tolist(),
+                "values": pivot.values.tolist(),
             }
         if not result:
             return result

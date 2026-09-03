@@ -238,6 +238,8 @@ class UnifiedEvaluator:
             industry_panel, market_cap_panel = self._load_neutralize_panels(
                 factor_panel, close_data
             )
+            # Load amount (成交额) panel for cost gate's liquidity-tier lookup
+            amount_panel = self._load_amount_panel(close_data)
 
             # 构建 GateContext
             # cache["expression"] is read by CrossPoolGate and WQGate (live
@@ -258,6 +260,7 @@ class UnifiedEvaluator:
                     "expression": spec.expression or "",
                     "industry_panel": industry_panel,
                     "market_cap_panel": market_cap_panel,
+                    "amount_panel": amount_panel,
                 },
             )
 
@@ -560,68 +563,42 @@ class UnifiedEvaluator:
             return close_wide
 
     def _load_close(self, universe: str) -> Any:
-        """从数据源加载指定池的收盘价，返回 date×symbol 宽表。"""
+        """从数据源加载指定池的收盘价，返回 date×symbol 宽表。
 
-        import pandas as pd
-        import pyarrow.parquet as pq
+        委托 `FactorCache.load_market_panel()`，不再自己手扫 stock_daily
+        parquet（Bug 34）：旧实现只用 `keep="last"` 去重、不读 `adjust` 列，
+        部分分区里同一天同一只股票会写出 none/qfq/hfq 三个复权变体，旧实现
+        偶发选中错误变体（实测 2026-05-28~07-20 约 40 个分区受影响，median
+        close 8.20 vs 正确 13.90，污染 returns → spread/score/backtest；见
+        docs/known_issues.md Bug 34）。`FactorCache.load_market_panel()` 在
+        2026-07-25 已经修过同源 bug（按 none > qfq > hfq 优先级确定性去重），
+        这里复用它，而不是维护第二份同样容易踩坑的扫描逻辑。
+
+        已知限制（Bug 34 的同源附带问题，尚未解决）：`universe` 目前仍只用于
+        日志和协议级 pool 过滤（ST/涨跌停/停牌，见 `_apply_pool_filters`），
+        不做指数成分股（如 ZZ800/CSI500）筛选——加载的是全市场面板。
+        """
+        from datetime import date
+
+        from analysis_v2.core.factor_cache import FactorCache
 
         try:
-            # Scan stock_daily/date=YYYY-MM-DD/data.parquet for close prices
-            stock_daily = MARKET_DATA_DIR / "daily" / "stock_daily"
-            date_dirs = sorted(
-                d
-                for d in stock_daily.iterdir()
-                if d.is_dir() and d.name.startswith("date=")
+            total_start = self._protocol_window_start() or "2015-01-01"
+            end = date.today().isoformat()
+            cache = FactorCache()
+            # min_symbols=0：沿用旧实现"不做每日最少股票数过滤"的行为——
+            # 真正的覆盖率/质量把关交给下面的 _apply_pool_filters（协议级
+            # ST/涨跌停/停牌过滤），这里只负责拿到干净、单一复权口径的价格。
+            panels = cache.load_market_panel(
+                total_start, end, columns=["close"], min_symbols=0
             )
-            # 窗口下界来自协议 window.total_start（2015-01-01，见 protocol/v1.yaml），
-            # 不再硬编码"最近 500 个交易日"——那个窗口和协议要求的 2015 至今历史
-            # 及分年段报告互相矛盾。协议不可用时退回旧的 500 天窗口兜底。
-            total_start = self._protocol_window_start()
-            if total_start:
-                filtered = [
-                    d for d in date_dirs if d.name.replace("date=", "") >= total_start
-                ]
-                date_dirs = filtered or date_dirs[-500:]
-            else:
-                date_dirs = date_dirs[-500:]
-            close_series = {}
-            for ddir in date_dirs:
-                date_str = ddir.name.replace("date=", "")
-                # 兼容 data.parquet / data_0.parquet / data_N.parquet 三种命名
-                parquet_files = sorted(p for p in ddir.glob("data*.parquet"))
-                if not parquet_files:
-                    continue
-                parquet_file = parquet_files[0]
-                try:
-                    # Check columns from parquet schema (num_columns was removed in pyarrow 23+)
-                    schema = pq.read_schema(str(parquet_file))
-                    col_names = schema.names
-                    if "close" not in col_names or "symbol" not in col_names:
-                        continue
-                    # Only load the columns we need
-                    df = pd.read_parquet(parquet_file, columns=["symbol", "close"])
-                    df["symbol"] = df["symbol"].str.upper()  # Normalize symbol case
-                except Exception:
-                    continue
-
-                # Deduplicate and store
-                try:
-                    s = df.set_index("symbol")["close"]
-                    if len(s) == 0:
-                        continue
-                    # Drop duplicate symbols (keep last occurrence)
-                    if s.index.duplicated().any():
-                        s = s[~s.index.duplicated(keep="last")]
-                    close_series[date_str] = s.astype(float)
-                except Exception:
-                    continue
-
-            if not close_series:
+            close_wide = panels.get("close")
+            if close_wide is None or close_wide.empty:
                 logger.warning("No close data found for universe=%s", universe)
                 return pd.DataFrame()
 
-            close_wide = pd.DataFrame(close_series).T.sort_index()
-            close_wide.index = pd.DatetimeIndex(close_wide.index)
+            close_wide = close_wide.copy()
+            close_wide.columns = close_wide.columns.str.upper()
             close_wide.index.name = "date"
             close_wide = self._apply_pool_filters(close_wide)
             logger.info(
@@ -632,7 +609,6 @@ class UnifiedEvaluator:
             )
             return close_wide
         except Exception as e:
-            logger.debug("FactorCache._load_close failed: %s", e)
             logger.warning("Cannot load close data for universe=%s: %s", universe, e)
             return pd.DataFrame()
 
@@ -734,6 +710,52 @@ class UnifiedEvaluator:
             logger.debug("Failed to load market_cap panel: %s", e)
 
         return industry_panel, market_cap_panel
+
+    def _load_amount_panel(self, close_data: Any) -> Any:
+        """加载成交额面板（date×symbol，元），供 CostGate 估计因子实际交易
+        标的的流动性档位——不再固定假设最优流动性档（见 gates/cost_gate.py）。
+        """
+        import pandas as pd
+
+        if close_data is None or close_data.empty:
+            return None
+        try:
+            stock_daily = MARKET_DATA_DIR / "daily" / "stock_daily"
+            if not stock_daily.exists():
+                return None
+            date_dirs = sorted(
+                d
+                for d in stock_daily.iterdir()
+                if d.is_dir() and d.name.startswith("date=")
+            )
+            close_dates = set(str(d)[:10] for d in close_data.index)
+            amount_series: dict[str, Any] = {}
+            for ddir in date_dirs:
+                date_str = ddir.name.replace("date=", "")
+                if date_str not in close_dates:
+                    continue
+                parquet_files = sorted(p for p in ddir.glob("data*.parquet"))
+                if not parquet_files:
+                    continue
+                try:
+                    df = pd.read_parquet(
+                        parquet_files[0], columns=["symbol", "amount"]
+                    )
+                    df["symbol"] = df["symbol"].str.upper()
+                    s = df.set_index("symbol")["amount"]
+                    s = s[~s.index.duplicated(keep="last")]
+                    amount_series[date_str] = s.astype(float)
+                except Exception:
+                    continue
+            if not amount_series:
+                return None
+            amount_panel = pd.DataFrame(amount_series).T.sort_index()
+            amount_panel.index = pd.DatetimeIndex(amount_panel.index)
+            amount_panel.index.name = "date"
+            return amount_panel
+        except Exception as e:
+            logger.debug("Failed to load amount panel: %s", e)
+            return None
 
     def _run_backtest(
         self,

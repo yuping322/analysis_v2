@@ -235,12 +235,17 @@ class OverfittingDetector:
                 index=dates,
             )
 
-        # 扩张期 vs 衰退期
-        expansion_mask = gdp_growth > gdp_growth.quantile(0.5)
-        recession_mask = ~expansion_mask
-
-        exp_dates = factor_panel.index[expansion_mask[: len(factor_panel)]]
-        rec_dates = factor_panel.index[recession_mask[: len(factor_panel)]]
+        # 扩张期 vs 衰退期 —— 按日期对齐，不按位置截断：economic_indicators
+        # 的索引频率/起止日期可以和 factor_panel 完全不同（比如月度 GDP vs
+        # 日度因子面板）。旧写法用 expansion_mask[:len(factor_panel)] 按位置
+        # 截断布尔序列，再拿去当布尔掩码索引 factor_panel.index——只有两边
+        # 日期逐行对齐时才碰巧正确，索引不匹配时会静默错位而不是报错或返回
+        # 空结果。
+        common_dates = factor_panel.index.intersection(gdp_growth.index)
+        threshold = gdp_growth.quantile(0.5)
+        expansion_mask = gdp_growth.reindex(common_dates) > threshold
+        exp_dates = common_dates[expansion_mask.to_numpy(dtype=bool)]
+        rec_dates = common_dates[~expansion_mask.to_numpy(dtype=bool)]
         expansion_ic = compute_mean_ic(
             factor_panel.loc[exp_dates], returns_panel.reindex(index=exp_dates)
         )

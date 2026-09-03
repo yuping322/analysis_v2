@@ -10,6 +10,7 @@ import pandas as pd
 
 from analysis_v2.core import ic_core
 from analysis_v2.core.metrics import annualized_vol, max_drawdown, sharpe_ratio
+from analysis_v2.core.panel import build_returns_panel
 from analysis_v2.data._error import API_EXCEPTIONS
 
 logger = logging.getLogger(__name__)
@@ -109,9 +110,15 @@ def _evaluate_single(
     n_dates = len(fp_aligned)
     n_stocks_avg = int(fp_aligned.notna().sum(axis=1).mean())
 
-    # Forward returns
-    returns = cp_aligned.pct_change(fill_method=None).shift(-1)
-    returns = returns.dropna(how="all")
+    # Forward returns — build_returns_panel gives the correct N-day
+    # *cumulative* forward return (close.shift(-p) / close - 1) for every
+    # lag in one pass. A prior version computed the multi-lag IC decay
+    # curve via `pct_change().shift(-lag)`, which for lag > 1 is the
+    # *single-day* return occurring `lag` days later, not the `lag`-day
+    # holding return the ic_decay_lags[] curve is supposed to measure — only
+    # lag=1 happened to be correct. See tests/evaluation/test_ic_decay_lags.py.
+    returns_panel = build_returns_panel(cp_aligned, periods=[1, 5, 10, 20])
+    returns = returns_panel[1].dropna(how="all")
 
     # ── IC analysis ──
     rank_ic = ic_core.cross_sectional_ic(fp_aligned, returns)
@@ -127,11 +134,10 @@ def _evaluate_single(
     ic_half_life_val = ic_core.ic_half_life(valid_ic)
     p_val = ic_core.ic_significance(valid_ic)
 
-    # ── IC decay multi-lag ──
+    # ── IC decay multi-lag (cumulative N-day forward return per lag) ──
     ic_decay_lags: dict[int, float] = {}
     for lag in [1, 5, 10, 20]:
-        lag_returns = cp_aligned.pct_change(fill_method=None).shift(-lag)
-        lag_ic = ic_core.cross_sectional_ic(fp_aligned, lag_returns)
+        lag_ic = ic_core.cross_sectional_ic(fp_aligned, returns_panel[lag])
         valid_lag = lag_ic.dropna()
         ic_decay_lags[lag] = float(valid_lag.mean()) if len(valid_lag) >= 5 else 0.0
 

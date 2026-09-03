@@ -254,6 +254,17 @@ class QualityAnalyzer:
 
         # Bug fix (P0): if intersection is empty AND columns look like mixed-case
         # symbols (str dtype), normalize both sides to uppercase and retry.
+        #
+        # This same rp_map must also be applied to every period in
+        # returns_by_period below (not just primary_returns) — they're all
+        # built from the same close panel via build_returns_panel(), so they
+        # share primary_returns' original column universe/case. A prior
+        # version only renamed primary_returns, so ic_by_period's non-primary
+        # periods (period != self.config["periods"][0]) kept comparing a
+        # now-uppercased factor_panel against still-mixed-case rp, silently
+        # finding zero common columns and dropping that period from
+        # ic_by_period instead of raising — the exact case-mismatch bug this
+        # block exists to fix, just left open for every period but the first.
         if len(common_symbols) == 0 and len(factor_panel.columns) > 0:
             try:
                 fp_norm = [
@@ -269,6 +280,13 @@ class QualityAnalyzer:
                     rp_map = dict(zip(primary_returns.columns, rp_norm, strict=False))
                     factor_panel = factor_panel.rename(columns=fp_map)
                     primary_returns = primary_returns.rename(columns=rp_map)
+                    if returns_by_period is not None and isinstance(
+                        returns_by_period, dict
+                    ):
+                        returns_by_period = {
+                            period: rp.rename(columns=rp_map)
+                            for period, rp in returns_by_period.items()
+                        }
             except Exception:
                 pass
 
