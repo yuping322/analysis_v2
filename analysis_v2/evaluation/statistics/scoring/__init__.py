@@ -43,11 +43,11 @@ from .scoring import (
 )
 from .temporal_scoring import (
     CompositeScoreResult,
+    TemporalFactorScore,
     TemporalScoreConfig,
     compute_dynamic_weights,
     compute_temporal_score,
 )
-from .temporal_scoring import FactorScore as TemporalFactorScore
 
 __all__ = [
     "ALL_FACTORS",

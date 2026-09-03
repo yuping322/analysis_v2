@@ -98,7 +98,7 @@ from .monitoring import FactorMonitor
 
 # ── 统计引擎 ────────────────────────────────────────────────
 from .quality_gate import QualityGate, quantize_factor
-from .registry import FactorRegistry
+from .registry import ProductionFactorRegistry
 
 # ── 稳健性（见 robustness/ 子包） ─────────────────────────────
 from .robustness import (

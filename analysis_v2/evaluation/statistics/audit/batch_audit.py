@@ -91,29 +91,28 @@ def run_batch_audit(
 
 
 def _bh_correction(p_values: list[float], alpha: float = 0.05) -> FDRCorrectedResult:
-    n = len(p_values)
-    sorted_indices = np.argsort(p_values)
-    sorted_p = np.array(p_values)[sorted_indices]
+    """Benjamini-Hochberg 校正——委托 `significance.fdr.FDRController`。
 
-    corrected = np.minimum(1.0, sorted_p * n / (np.arange(1, n + 1)))
-    for i in range(n - 2, -1, -1):
-        corrected[i] = min(corrected[i], corrected[i + 1])
+    这里曾经是第三份独立的手写 BH 实现（另外两份见
+    `evaluation/robustness/bootstrap.py::benjamini_hochberg_correction` 和
+    `gates/fdr_gate.py` 实际使用的 `FDRController`），互不调用、容易只改
+    一份就产生分歧。`FDRController` 是唯一真正接进 `fdr_gate.py`（阻断
+    UnifiedEvaluator 证书裁决）的实现，这里改为复用它，不再维护第二套
+    BH 数学。
+    """
+    from analysis_v2.evaluation.statistics.significance.fdr import FDRController
 
-    restored = np.zeros(n)
-    restored[sorted_indices] = corrected
-    rejected = [bool(r) for r in (corrected < alpha)]
-
-    corrected_p = corrected.tolist()
-    rej_list = [bool(r) for r in rejected]
-    reordered_rejected = [False] * n
-    for orig_idx, rej_val in zip(sorted_indices.tolist(), rej_list, strict=False):
-        reordered_rejected[orig_idx] = rej_val
+    result = FDRController(config={"alpha": alpha}).correct_multiple_testing(
+        p_values, method="benjamini_hochberg"
+    )
+    corrected_p = np.asarray(result.corrected_pvalues, dtype=float).tolist()
+    rejected = [bool(r) for r in result.rejected]
 
     return FDRCorrectedResult(
         p_values=p_values,
-        corrected_p=corrected.tolist(),
-        rejected=reordered_rejected,
+        corrected_p=corrected_p,
+        rejected=rejected,
         alpha=alpha,
         n_significant_raw=int(np.sum(np.array(p_values) < 0.05)),
-        n_significant_corrected=int(np.sum(reordered_rejected)),
+        n_significant_corrected=int(np.sum(rejected)),
     )

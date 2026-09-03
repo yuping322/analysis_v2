@@ -5,7 +5,7 @@ import pandas as pd
 
 from analysis_v2.evaluation.statistics.scoring.temporal_scoring import (
     CompositeScoreResult,
-    FactorScore,
+    TemporalFactorScore,
     TemporalScoreConfig,
     compute_temporal_score,
     percentile_normalize,
@@ -21,7 +21,7 @@ def test_temporal_score_config():
 
 def test_factor_score():
     s = pd.Series([1, 2, 3])
-    fs = FactorScore(
+    fs = TemporalFactorScore(
         factor_name="momentum",
         raw_values=s,
         normalized_values=s,

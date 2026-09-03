@@ -13,6 +13,9 @@ import pandas as pd
 
 from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.evaluation.gates.base import Gate
+from analysis_v2.evaluation.statistics.regime_conditional import (
+    test_regime_conditional_ic,
+)
 
 if TYPE_CHECKING:
     from analysis_v2.evaluation.unified_types import GateContext, GateResult
@@ -214,6 +217,24 @@ class RegimeGate(Gate):
             if bear_ic <= 0:
                 recommendations.append("因子在熊市失效，建议补充尾部风险保护")
 
+        # ANOVA 显著性检验（regime_conditional.test_regime_conditional_ic）——
+        # 复用同一份 canonical cross_sectional_ic，不重复算 IC，只额外回答
+        # "牛熊震荡三组 IC 的差异是否统计显著"，这是上面
+        # positive_regimes>=2 的启发式判定回答不了的问题。只作为附加证据，
+        # 不改变 passed（那是一个需要研究口径拍板的阈值选择，这里不单方面
+        # 替换掉已经在跑的 advisory 判定，只是不再让这个显著性检验闲置在
+        # 另一个模块里没人调用）。
+        anova_p_value = None
+        anova_significance = ""
+        try:
+            conditional_result = test_regime_conditional_ic(
+                factor_panel, returns_panel, ret_regime
+            )
+            anova_p_value = conditional_result.anova_p_value
+            anova_significance = conditional_result.significance
+        except Exception:
+            pass
+
         return GR(
             gate_name="regime",
             passed=passed,
@@ -225,6 +246,8 @@ class RegimeGate(Gate):
                     "vol_regime": vol_regime.value_counts().to_dict(),
                 },
                 "regime_dates": regime_dates,
+                "anova_p_value": anova_p_value,
+                "anova_significance": anova_significance,
             },
             recommendations=recommendations,
         )

@@ -1,6 +1,14 @@
 """Block-bootstrap 统计检验模块 (Task 10.6, 10.7) — Phase 2
 
-对 OOF IC 做显著性检验，以及 data snooping 防控（BH 校正）。
+对 OOF IC 做显著性检验。
+
+data snooping 防控（BH 校正）见
+`analysis_v2.evaluation.statistics.significance.fdr.FDRController`——该模块
+此前自带的 `benjamini_hochberg_correction()` 是第三份独立的手写 BH 实现
+（另外两份见 `statistics/audit/batch_audit.py::_bh_correction`、
+`gates/fdr_gate.py` 实际使用的 `FDRController`），从未被 `robustness/__init__.py`
+导出、没有任何调用方、没有测试覆盖，已删除；需要 BH 校正一律用
+`FDRController`。
 
 **Validates: Requirements 15**
 """
@@ -93,62 +101,4 @@ def block_bootstrap_ic_test(
         "bootstrap_p_value": bootstrap_p_value,
         "is_significant": p_value < 0.1,
         "n_periods": n,
-    }
-
-
-def benjamini_hochberg_correction(
-    p_values: list[float],
-    alpha: float = 0.1,
-) -> dict:
-    """Benjamini-Hochberg (BH) 多重检验校正。
-
-    **Validates: Requirements 15.2**
-
-    Parameters
-    ----------
-    p_values : list[float]
-        原始 p 值列表。
-    alpha : float
-        FDR 控制水平（默认 0.1）。
-
-    Returns
-    -------
-    dict
-        校正结果，包含：
-        - "adjusted_p_values": BH 校正后的 p 值
-        - "rejected": 各假设是否被拒绝（发现显著）
-        - "n_significant": 显著结果数量
-    """
-    n = len(p_values)
-    if n == 0:
-        return {"adjusted_p_values": [], "rejected": [], "n_significant": 0}
-
-    # BH 校正
-    sorted_idx = np.argsort(p_values)
-    sorted_p = np.array(p_values)[sorted_idx]
-
-    # BH 临界值：p_(k) <= k/m * alpha
-    bh_threshold = np.arange(1, n + 1) / n * alpha
-    rejected_sorted = sorted_p <= bh_threshold
-
-    # 找到最大的 k 使得 p_(k) <= k/m * alpha
-    if rejected_sorted.any():
-        max_k = np.where(rejected_sorted)[0].max()
-        rejected_sorted[: max_k + 1] = True
-
-    # 还原原始顺序
-    rejected = np.zeros(n, dtype=bool)
-    rejected[sorted_idx] = rejected_sorted
-
-    # 计算调整后的 p 值（BH adjusted）
-    adjusted_p = np.zeros(n)
-    for i, orig_idx in enumerate(sorted_idx):
-        adjusted_p[orig_idx] = min(1.0, sorted_p[i] * n / (i + 1))
-
-    return {
-        "adjusted_p_values": adjusted_p.tolist(),
-        "rejected": rejected.tolist(),
-        "n_significant": int(rejected.sum()),
-        "n_total": n,
-        "fdr_level": alpha,
     }

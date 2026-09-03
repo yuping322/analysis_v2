@@ -19,9 +19,14 @@ from ..statistics import FactorMetadata
 logger = logging.getLogger(__name__)
 
 
-class FactorRegistry:
+class ProductionFactorRegistry:
     """
-    Production factor registry with versioning and metadata management
+    Production factor registry with versioning and metadata management.
+
+    命名：不叫 FactorRegistry——那个名字已经被 factors/base.py::FactorRegistry
+    （表达式/因子计算注册表，几乎全仓库都在用）占用；曾经 evaluation/__init__.py
+    的兼容层把 `from analysis_v2.evaluation import FactorRegistry` 解析到
+    *这个*类而不是 factors.base 的那个，是一个容易踩的命名陷阱。
     """
 
     def __init__(self, storage_path: str | Path):

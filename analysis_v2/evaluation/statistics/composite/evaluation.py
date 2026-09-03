@@ -61,6 +61,17 @@ def fast_ic_eval_single(
     Vectorized rank IC, group return spread, decay, turnover scoring.
 
     Returns dict of metrics, or None if insufficient data.
+
+    Note: this "score" is a fourth independent formula, alongside
+    `quality_gate.QualityAnalyzer._calculate_score`,
+    `enhanced_metrics.compute_enhanced_metrics`'s composite score, and the
+    one that actually appears on certificates,
+    `evaluation.statistics.scoring.FactorScorer` — deliberately not unified
+    with them here: this is the fast composite-factor screening path (see
+    module usage in factor_batch/composite pipelines) and needs to stay
+    cheap over large candidate sets, unlike FactorScorer which expects a
+    full QualityGateResult. Do not treat this score as equivalent to a
+    UnifiedEvaluator certificate's grade.
     """
     common_d = panel.index.intersection(returns.index)
     common_s = panel.columns.intersection(returns.columns)

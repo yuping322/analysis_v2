@@ -87,7 +87,7 @@ IMPORTS: list[str] = [
     "from analysis_v2.evaluation.statistics.scoring.dimension_mapping import get_all_dims",
     "from analysis_v2.evaluation.statistics.scoring.family_map import ALL_FACTORS",
     "from analysis_v2.evaluation.statistics.scoring.pool_selection import PoolSelectionConfig",
-    "from analysis_v2.evaluation.statistics.scoring.temporal_scoring import FactorScore",
+    "from analysis_v2.evaluation.statistics.scoring.temporal_scoring import TemporalFactorScore",
     # audit
     "from analysis_v2.evaluation.statistics.audit import Ledger, EvalDirectory",
     "from analysis_v2.evaluation.statistics.audit.pit_audit import PITAuditResult",

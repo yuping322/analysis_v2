@@ -216,7 +216,14 @@ def _evaluate_single(
     # Coverage
     coverage = float(fp_aligned.notna().sum().sum() / fp_aligned.size)
 
-    # Composite score
+    # Composite score —— 独立于 evaluation.statistics.scoring.FactorScorer
+    # （UnifiedEvaluator 证书上实际展示的评级来源）的另一套公式：这里没有
+    # QualityGateResult 可用（compute_enhanced_metrics 是给
+    # api.evaluate_factors() 之类快速批量指标扫描用的轻量路径，不跑完整
+    # Gate 流程），权重和分档（4 档 A-D vs FactorScorer 的 9 档 A+-D）也不
+    # 同。统一口径需要研究口径拍板，不是可单方面判定对错的代码 bug，故
+    # 未合并——调用方不应把这里的 grade 当成和 UnifiedEvaluator 证书等价
+    # 的权威评级。
     score = 0.0
     score += min(25, max(0, ic_mean_val * 500))
     score += min(25, max(0, ic_ir_val * 25))

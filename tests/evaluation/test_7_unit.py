@@ -9,7 +9,7 @@ from analysis_v2.evaluation import (
     CapacityResult,
     FactorMetadata,
     FactorMonitor,
-    FactorRegistry,
+    ProductionFactorRegistry,
     FactorScorer,
     FactorSelector,
     FDRController,
@@ -239,7 +239,7 @@ class TestMonitorUnit:
 class TestRegistryUnit:
     def test_register_and_get(self):
         with tempfile.TemporaryDirectory() as td:
-            reg = FactorRegistry(td)
+            reg = ProductionFactorRegistry(td)
             meta = FactorMetadata(
                 factor_id="test1",
                 display_name="Test",
@@ -262,7 +262,7 @@ class TestRegistryUnit:
 
     def test_no_overwrite(self):
         with tempfile.TemporaryDirectory() as td:
-            reg = FactorRegistry(td)
+            reg = ProductionFactorRegistry(td)
             m1 = _make_meta("f1")
             m2 = _make_meta("f1")
             assert reg.register_factor("f1", m1)
@@ -270,7 +270,7 @@ class TestRegistryUnit:
 
     def test_overwrite(self):
         with tempfile.TemporaryDirectory() as td:
-            reg = FactorRegistry(td)
+            reg = ProductionFactorRegistry(td)
             m1 = _make_meta("f1")
             m2 = _make_meta("f1")
             assert reg.register_factor("f1", m1)
@@ -278,7 +278,7 @@ class TestRegistryUnit:
 
     def test_list_factors(self):
         with tempfile.TemporaryDirectory() as td:
-            reg = FactorRegistry(td)
+            reg = ProductionFactorRegistry(td)
             reg.register_factor("f1", _make_meta("f1", status="testing"))
             reg.register_factor("f2", _make_meta("f2", status="production"))
             assert len(reg.list_factors()) == 2
@@ -286,7 +286,7 @@ class TestRegistryUnit:
 
     def test_deprecate(self):
         with tempfile.TemporaryDirectory() as td:
-            reg = FactorRegistry(td)
+            reg = ProductionFactorRegistry(td)
             reg.register_factor("f1", _make_meta("f1"))
             assert reg.deprecate_factor("f1", "no longer useful")
             assert reg.get_factor("f1").status == "deprecated"
@@ -294,7 +294,7 @@ class TestRegistryUnit:
 
     def test_generate_report(self):
         with tempfile.TemporaryDirectory() as td:
-            reg = FactorRegistry(td)
+            reg = ProductionFactorRegistry(td)
             reg.register_factor("f1", _make_meta("f1"))
             df = reg.generate_report()
             assert "factor_id" in df.columns
@@ -302,10 +302,10 @@ class TestRegistryUnit:
     def test_persistence(self):
         td = tempfile.mkdtemp()
         try:
-            reg = FactorRegistry(td)
+            reg = ProductionFactorRegistry(td)
             reg.register_factor("f1", _make_meta("f1"))
             # Re-load from same path
-            reg2 = FactorRegistry(td)
+            reg2 = ProductionFactorRegistry(td)
             assert reg2.get_factor("f1") is not None
         finally:
             import shutil
@@ -314,7 +314,7 @@ class TestRegistryUnit:
 
     def test_lineage(self):
         with tempfile.TemporaryDirectory() as td:
-            reg = FactorRegistry(td)
+            reg = ProductionFactorRegistry(td)
             reg.register_factor("f1", _make_meta("f1"))
             lin = reg.get_lineage("f1")
             assert "factor_id" in lin
@@ -322,7 +322,7 @@ class TestRegistryUnit:
 
     def test_version_validation(self):
         with tempfile.TemporaryDirectory() as td:
-            reg = FactorRegistry(td)
+            reg = ProductionFactorRegistry(td)
             m1 = _make_meta("f1", version="1.0")
             assert reg.register_factor("f1", m1)
             m2 = _make_meta("f2", version="abc")

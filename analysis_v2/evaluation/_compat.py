@@ -32,7 +32,11 @@ _COMPAT: dict[str, tuple[str, str]] = {
     "compute_ic_weight": (".statistics", "compute_ic_weight"),
     "rank_factors": (".statistics", "rank_factors"),
     "FactorMonitor": (".statistics", "FactorMonitor"),
-    "FactorRegistry": (".statistics", "FactorRegistry"),
+    # 不叫 "FactorRegistry"：那个名字撞 factors/base.py::FactorRegistry
+    # （表达式/因子计算注册表，几乎全仓库都在用），这个兼容层曾经把
+    # `from analysis_v2.evaluation import FactorRegistry` 解析到生产因子
+    # 元数据/版本管理的那个类，是一个容易踩的命名陷阱。
+    "ProductionFactorRegistry": (".statistics", "ProductionFactorRegistry"),
     "FDRController": (".statistics", "FDRController"),
     "OverfittingDetector": (".statistics", "OverfittingDetector"),
     "AdversarialValidator": (".statistics", "AdversarialValidator"),

@@ -89,7 +89,7 @@ class TestRootApiExports:
     def test_monitor_and_registry(self):
         from analysis_v2.evaluation import (
             FactorMonitor,
-            FactorRegistry,
+            ProductionFactorRegistry,
             FDRController,
         )
 
@@ -228,9 +228,9 @@ class TestLazyLoading:
 
     def test_lazy_registry_import(self):
         """Registry can be imported without triggering full init."""
-        from analysis_v2.evaluation import FactorRegistry
+        from analysis_v2.evaluation import ProductionFactorRegistry
 
-        assert callable(FactorRegistry)
+        assert callable(ProductionFactorRegistry)
 
 
 class TestEdgeCases:

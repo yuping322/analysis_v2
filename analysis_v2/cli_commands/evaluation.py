@@ -467,6 +467,11 @@ def _recommendations(oos: Any, diagnostics: dict[str, Any]) -> list[str]:
 def _final_score(
     unified_cert: Any, bt: Any, oos: Any, diagnostics: dict[str, Any]
 ) -> float:
+    """evaluate-batch 专属的候选排序分——不是第五份 FactorScorer 的重复实现，
+    是唯一同时看得到 OOS walk-forward 结果和精确策略回测（top_k/rebalance/
+    成本）诊断的评分点，FactorScorer 拿不到这两项输入。`unified_cert.status`
+    仍然是裁决的准绳（见 `_build_evaluation_certificate`：这个 score 只用来
+    在 PASS 内部排序/定档，不能让 gate 已经判定的 FAIL/WEAK 翻盘）。"""
     qg = unified_cert.quality_gate_result
     ic_score = _clip_score(abs(qg.ic_analysis.ic_ir if qg else 0.0), 0.0, 1.0)
     oos_sharpe = oos.oos_sharpe if oos is not None else 0.0

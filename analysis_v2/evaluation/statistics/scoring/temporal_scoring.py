@@ -25,7 +25,7 @@ class TemporalScoreConfig:
 
 
 @dataclass
-class FactorScore:
+class TemporalFactorScore:
     factor_name: str
     raw_values: pd.Series
     normalized_values: pd.Series
@@ -35,7 +35,7 @@ class FactorScore:
 
 @dataclass
 class CompositeScoreResult:
-    factor_scores: list[FactorScore]
+    factor_scores: list[TemporalFactorScore]
     composite: pd.DataFrame
     weights: dict[str, float]
 
@@ -103,7 +103,7 @@ def compute_temporal_score(
 ) -> CompositeScoreResult:
     config = config or TemporalScoreConfig()
 
-    factor_scores_list: list[FactorScore] = []
+    factor_scores_list: list[TemporalFactorScore] = []
     all_scores: dict[str, pd.Series] = {}
 
     for factor_name, values in factor_values.items():
@@ -127,7 +127,7 @@ def compute_temporal_score(
         weights = exponential_weight(len(normalized), config.decay_half_life)
         weighted = normalized * weights.values
 
-        fs = FactorScore(
+        fs = TemporalFactorScore(
             factor_name=factor_name,
             raw_values=values,
             normalized_values=normalized,

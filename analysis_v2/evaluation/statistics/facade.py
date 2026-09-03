@@ -632,10 +632,18 @@ class FactorEval:
         method: str = "rank",
         signal_delay: int = 0,
     ) -> pd.Series:
-        """行业中性化后的截面 IC。
+        """行业中性化后的截面 IC（仅行业，不含市值中性化）。
 
         对每个日期按 sector 分组, 减去组内因子均值得到残差, 再与
         forward returns 计算截面 IC。剔除行业暴露后的纯 alpha 能力。
+
+        这是单指标速查工具（FactorEval 的定位见类文档字符串），不是
+        `NeutralizedICGate` 实际使用的实现——那个 Gate 走的是
+        `evaluation.statistics.ic.neutralized_ic.compute_neutralized_ic`，
+        同时做行业 + log 市值中性化（回归剥离两个暴露，而不是只做行业分组
+        去均值），是 protocol `statistical_tests.neutralized_ic` 真正认可的
+        口径。这里只做行业中性化时，用这个方法即可；需要市值中性化时改用
+        `compute_neutralized_ic`。
 
         Args:
             factor: date×symbol 因子面板

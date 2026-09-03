@@ -8,9 +8,13 @@ evaluation 层，供主链研究闭环与 ml 分数工厂共用（避免 ml 侧�
 - bootstrap      — block bootstrap IC 显著性
 - capacity       — 容量/AUM 衰减估计
 - redundancy     — 因子冗余/有效维度/相关对检测
-- walk_forward   — 因子 walk-forward 评估
 
 旧路径 ``analysis_v2.ml.platform.evaluators.<mod>`` 仍可用（re-export shim）。
+
+walk-forward 评估见 `evaluation/statistics/robustness/walk_forward_ic.py::
+run_walk_forward_ic`（唯一实现，接入 api/cli）——这里原有的
+`walk_forward_eval`/`WalkForwardSummary` 是一份从未被 `robustness/__init__.py`
+之外任何代码或测试调用的重复实现，已删除。
 """
 
 from __future__ import annotations
@@ -33,14 +37,9 @@ from analysis_v2.evaluation.robustness.stability import (
     compute_stability_score,
     rolling_metrics,
 )
-from analysis_v2.evaluation.robustness.walk_forward import (
-    WalkForwardSummary,
-    walk_forward_eval,
-)
 
 __all__ = [
     "FactorAdmissionManager",
-    "WalkForwardSummary",
     "block_bootstrap_ic_test",
     "compute_all_metrics",
     "compute_annualized_return",
@@ -52,5 +51,4 @@ __all__ = [
     "detect_redundant_pairs",
     "estimate_capacity_decay",
     "rolling_metrics",
-    "walk_forward_eval",
 ]

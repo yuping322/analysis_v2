@@ -551,7 +551,16 @@ class QualityAnalyzer:
         stability_result: StabilityResult,
         capacity_result: CapacityResult,
     ) -> float:
-        """合成 0–100 质量分（单元测试与诊断用）。"""
+        """合成 0–100 质量分（单元测试与诊断用，不是证书的官方评级）。
+
+        因子证书上实际展示的评级来自 `evaluation.statistics.scoring.
+        FactorScorer`（UnifiedEvaluator 的 Step 3 阶段调用，见
+        reporting/unified.py），这里这套 tanh 加权公式独立存在，权重和分档
+        都和 FactorScorer 不同，仅供本模块单测/调试读取中间质量分使用。
+        统一成一套评分口径需要先确定"哪套权重是研究口径认可的"，是需要
+        人工拍板的问题而不是可以单方面判定对错的代码 bug，故未合并——
+        只在此注明，避免被误认为是和 FactorScorer 等价的权威评分。
+        """
         ic_part = 50.0 + 50.0 * float(np.tanh(ic_result.ic_mean * 15.0))
         grp_part = 50.0 + 50.0 * float(np.tanh(group_result.spread_return * 80.0))
         stb_part = 50.0 + 50.0 * float(
