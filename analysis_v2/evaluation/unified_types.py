@@ -21,7 +21,7 @@ protocol/v1.yaml 是这些证书评判口径（阈值、benchmark、成本模型
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -251,8 +251,12 @@ class FactorCertificate:
     adversarial_result: Any = None
     anti_overfit_result: Any = None
 
-    # 回测
+    # 回测（简化 quantile 路径，见 UnifiedEvaluator._run_backtest）
     backtest_result: Any = None  # UnifiedBacktestResult
+
+    # 策略回测（top_k/rebalance/成本精确路径，见 UnifiedEvaluator._run_strategy_backtest；
+    # 仅 config.do_strategy_bt=True 时填充）
+    strategy_backtest: Any = None  # FactorStrategyBacktest
 
     # 报告
     report_path: str | None = None
@@ -290,7 +294,7 @@ class FactorCertificate:
 
     def summary(self) -> dict[str, Any]:
         """简要摘要卡片（返回 dict；调用方常在其上追加字段后直接落盘 JSON，
-        见 factor_pool_routing.py / fast_batch_evaluator.py）。"""
+        见 fast_batch_evaluator.py）。"""
         gates = {
             name: ("\u2705" if g.passed else "\u274c") for name, g in self.gates.items()
         }
@@ -323,11 +327,30 @@ _FDR_METHOD_MAP = {
 }
 
 
+class StrategyConfig(BaseModel):
+    """精确策略回测配置——与 backtesting/factor_strategy.FactorStrategyConfig 同语义。
+
+    走 UnifiedEvaluator._run_strategy_backtest（通过 backtest_hooks.STRATEGY_RUNNER
+    注入，不直接 import backtesting——evaluation 在 Layer 1、backtesting 在
+    Layer 2，见 core/backtest_hooks.py）。区别于 do_backtest 走的简化 quantile
+    路径（UnifiedEvaluator._run_backtest）。
+    """
+
+    top_k: int = 30
+    rebalance: Literal["daily", "weekly", "monthly"] = "weekly"
+    direction: Literal["long", "short", "long_short"] = "long"
+    commission: float = 0.0003
+    slippage: float = 0.001
+    stamp_tax: float = 0.001
+
+
 class UnifiedConfig(BaseModel):
     """UnifiedEvaluator 运行时配置。"""
 
     periods: tuple[int, ...] = (1, 5, 10, 20)
     do_backtest: bool = True
+    do_strategy_bt: bool = False
+    strategy_config: StrategyConfig | None = None
     report_dir: str | None = None
     export_json: bool = True
     export_html: bool = True

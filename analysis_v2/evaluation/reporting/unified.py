@@ -190,7 +190,24 @@ class UnifiedEvaluator:
         """
         if isinstance(spec, dict):
             spec = FactorSpec(**spec)
+        cert = self._evaluate_core(spec, close_data, benchmark=benchmark)
+        self._finalize(cert, record=record)
+        return cert
 
+    def _evaluate_core(
+        self,
+        spec: FactorSpec,
+        close_data: pd.DataFrame | None = None,
+        *,
+        benchmark: pd.Series | None = None,
+    ) -> FactorCertificate:
+        """跑 Step 0-5（resolve → gates → backtest → consolidate），不生成报告、
+        不写账本。
+
+        report/ledger 被拆到 `_finalize()`，供 `evaluate_batch()` 在批级 Gate
+        （如 fdr）改判之后再统一调用——避免落盘的报告文件/账本记录停留在
+        FDR 改判前的 status（见模块级 evaluate_batch 文档）。
+        """
         logger.info("Evaluating factor '%s' on universe=%s", spec.name, spec.universe)
 
         cert = FactorCertificate(factor_name=spec.name, spec=spec)
@@ -300,28 +317,41 @@ class UnifiedEvaluator:
             if antiof_gate is not None and antiof_gate.payload is not None:
                 cert.anti_overfit_result = antiof_gate.payload
 
-            # ── Step 4: Backtest ──
+            # ── Step 4: Backtest（简化 quantile 路径） ──
             if self.config.do_backtest:
                 logger.info("Step 4: Running backtest...")
                 self._run_backtest(cert, factor_panel, close_data, spec, benchmark)
 
+            # ── Step 4.5: Strategy Backtest（top_k/rebalance/成本精确路径） ──
+            if self.config.do_strategy_bt:
+                logger.info("Step 4.5: Running strategy backtest...")
+                self._run_strategy_backtest(cert, factor_panel, close_data)
+
             # ── Step 5: Consolidation ──
             logger.info("Step 5: Consolidating results...")
             self._consolidate(cert, spec)
-
-            # ── Step 6: Report ──
-            logger.info("Step 6: Generating report...")
-            self._generate_report(cert, spec)
 
         except Exception as e:
             logger.exception("Evaluation of '%s' failed", spec.name)
             cert.status = "FAIL"
             cert.failure_reasons.append(str(e))
 
-        if record:
-            self._record_to_ledger(cert, spec)
-
         return cert
+
+    def _finalize(self, cert: FactorCertificate, *, record: bool) -> None:
+        """Step 6（报告）+ 账本记录——在证书裁决最终确定之后调用。
+
+        单因子路径（`evaluate()`）里裁决在 `_evaluate_core()` 结束时就是最终的，
+        紧接着调用。批量路径（`evaluate_batch()`）里裁决要等 `_apply_batch_gates()`
+        （fdr 等 batch-scope gate）跑完才最终确定，所以 `evaluate_batch()` 对每个
+        证书单独、在批级 gate 之后调用——避免磁盘报告/账本记录停留在 FDR 改判
+        前的 status。
+        """
+        logger.info("Step 6: Generating report...")
+        self._generate_report(cert, cert.spec)
+
+        if record:
+            self._record_to_ledger(cert, cert.spec)
 
     def _record_to_ledger(self, cert: FactorCertificate, spec: FactorSpec) -> None:
         """把这次评估写入研究账本——是 evaluate(record=True) 的唯一记账口。
@@ -355,37 +385,72 @@ class UnifiedEvaluator:
         一起做 BH/BHY 校正，因此不在单因子 evaluate() 里跑（见 FDRGate 文档字符串），
         而是在这里收集完所有证书后统一执行一次，再把结果回填进各证书的
         cert.gates['fdr']，并按其 severity 重新计算裁决。
+
+        report 生成和账本记录（`_finalize`）故意推迟到 `_apply_batch_gates` 之后
+        才做：如果像单因子 `evaluate()` 那样在线程池内就落盘/记账，fdr 把某个
+        因子从 PASS 改判为 FAIL 时，磁盘上的报告文件和账本行会永久停留在改判
+        前的 PASS——这条正是 `evaluate-batch` 唯一记账入口，账本失真会让 DSR
+        往后所有评估用到的 N 都不可信。
         """
         import concurrent.futures
 
-        results: list[FactorCertificate] = []
+        if not specs:
+            return []
+
         n = len(specs)
+        results: list[FactorCertificate | None] = [None] * n
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(n, 8)) as pool:
             fut = {
-                pool.submit(self.evaluate, spec, close_data, record=record): i
+                pool.submit(self._evaluate_core_safe, spec, close_data): i
                 for i, spec in enumerate(specs)
             }
             for f in concurrent.futures.as_completed(fut):
-                try:
-                    results.append(f.result())
-                except Exception as e:
-                    idx = fut[f]
-                    logger.error("Batch item %d failed: %s", idx, e)
-                    spec = specs[idx]
-                    name = getattr(spec, "name", str(spec))
-                    results.append(
-                        FactorCertificate(
-                            factor_name=name,
-                            spec=spec
-                            if isinstance(spec, FactorSpec)
-                            else FactorSpec(name=name),
-                            status="FAIL",
-                            failure_reasons=[str(e)],
-                        )
-                    )
+                results[fut[f]] = f.result()
 
+        # results 现在按 specs 的原始顺序排列（不是线程完成顺序）——调用方按下标
+        # 或 cert.spec 对应回自己的候选时不必再猜并发调度顺序。
+        return self._finalize_batch(results, record=record)
+
+    def _finalize_batch(
+        self, results: list[FactorCertificate], *, record: bool
+    ) -> list[FactorCertificate]:
         self._apply_batch_gates(results)
+
+        for cert in results:
+            self._finalize(cert, record=record)
+
         return results
+
+    def _evaluate_core_safe(
+        self,
+        spec: FactorSpec | dict[str, Any],
+        close_data: pd.DataFrame | None,
+    ) -> FactorCertificate:
+        """`evaluate_batch()` 线程池里跑的单元：把 dict spec 解析和异常兜底做在
+        这里，让单个因子的失败变成一张 FAIL 证书，不会让整个批次的 future 抛出。
+        """
+        if isinstance(spec, dict):
+            try:
+                spec = FactorSpec(**spec)
+            except Exception as e:
+                name = str(spec.get("name", spec)) if isinstance(spec, dict) else str(spec)
+                logger.error("Batch item failed to parse spec '%s': %s", name, e)
+                return FactorCertificate(
+                    factor_name=name,
+                    spec=FactorSpec(name=name),
+                    status="FAIL",
+                    failure_reasons=[str(e)],
+                )
+        try:
+            return self._evaluate_core(spec, close_data)
+        except Exception as e:
+            logger.error("Batch item failed for '%s': %s", spec.name, e)
+            return FactorCertificate(
+                factor_name=spec.name,
+                spec=spec,
+                status="FAIL",
+                failure_reasons=[str(e)],
+            )
 
     def _apply_batch_gates(self, certs: list[FactorCertificate]) -> None:
         """对一批证书运行 scope="batch" 的 Gate（当前只有 fdr），回填裁决。"""
@@ -678,7 +743,7 @@ class UnifiedEvaluator:
         spec: FactorSpec,
         benchmark: Any,
     ) -> None:
-        """运行策略回测。"""
+        """运行简化 quantile 回测（BacktestRunner，见 backtest_hooks.RUNNER）。"""
         try:
             runner = self._get_backtest_runner()
             result = runner.run(
@@ -689,6 +754,38 @@ class UnifiedEvaluator:
             cert.backtest_result = result
         except Exception as e:
             logger.warning("Backtest failed: %s", e)
+
+    def _run_strategy_backtest(
+        self,
+        cert: FactorCertificate,
+        factor_panel: Any,
+        close_data: Any,
+    ) -> None:
+        """运行精确策略回测（top_k/rebalance/成本），走
+        backtest_hooks.STRATEGY_RUNNER 注入的 `run_factor_strategy_backtest`。
+
+        不直接 `import analysis_v2.backtesting`——evaluation 在 Layer 1、
+        backtesting 在 Layer 2，即便是函数体内的延迟 import 也会被 tach 判
+        违规（见 core/backtest_hooks.py 的模块文档），所以复用 _run_backtest/
+        _run_oos 已经在用的同一套跨层注入机制。
+        """
+        try:
+            strategy_runner = backtest_hooks.require(backtest_hooks.STRATEGY_RUNNER)
+            strategy_config_cls = backtest_hooks.require(backtest_hooks.STRATEGY_CONFIG)
+            cfg = self.config.strategy_config
+            strategy_cfg = strategy_config_cls(
+                top_k=cfg.top_k if cfg else 30,
+                rebalance=cfg.rebalance if cfg else "weekly",
+                direction=cfg.direction if cfg else "long",
+                commission=cfg.commission if cfg else 0.0003,
+                slippage=cfg.slippage if cfg else 0.001,
+                stamp_tax=cfg.stamp_tax if cfg else 0.001,
+            )
+            cert.strategy_backtest = strategy_runner(
+                close_data, factor_panel, config=strategy_cfg
+            )
+        except Exception as e:
+            logger.warning("Strategy backtest failed: %s", e)
 
     def _consolidate(
         self,

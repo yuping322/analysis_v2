@@ -31,6 +31,11 @@ RUNNER = "runner"
 CONFIG = "config"
 #: `purged_walk_forward_backtest` 函数
 PURGED_WALK_FORWARD = "purged_walk_forward"
+#: `run_factor_strategy_backtest` 函数（top_k/rebalance/成本精确路径，
+#: 区别于 RUNNER 背后的 quantile 简化路径，见 factor_strategy.py）
+STRATEGY_RUNNER = "strategy_runner"
+#: `FactorStrategyConfig` 数据类本身
+STRATEGY_CONFIG = "strategy_config"
 
 
 class BacktestHookRegistry(Registry):

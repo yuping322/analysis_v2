@@ -416,7 +416,7 @@ def make_factors(c, o, h, l, v, a, pe, mc):
 def candidates_to_unified(
     result: pd.DataFrame,
     panels: dict[str, pd.DataFrame],
-    rets: pd.DataFrame,
+    close_data: pd.DataFrame,
     top_n: int = 20,
     **ue_kwargs,
 ):
@@ -427,7 +427,12 @@ def candidates_to_unified(
     Args:
         result: DataFrame returned by fast_ic_eval(), sorted by score descending.
         panels: {name: panel} dict from make_factors() or _load_cached_factors().
-        rets: Forward returns panel aligned with factor panels.
+        close_data: close-price panel (date × symbol) — ``UnifiedEvaluator.evaluate()``
+            builds its own returns internally via ``build_returns_panel``; it takes
+            prices, not a pre-computed returns panel (previously this parameter was
+            named ``rets`` and passed straight through as ``returns=rets`` to
+            ``evaluate()``, which has no such keyword — every call raised
+            ``TypeError``, silently swallowed by the ``except Exception`` below).
         top_n: Number of top candidates to route.
         **ue_kwargs: Passed to UnifiedEvaluator.evaluate().
     """
@@ -455,7 +460,7 @@ def candidates_to_unified(
                     "ic_ir": row.get("ic_ir", 0.0),
                 },
             )
-            cert = ue.evaluate(spec, returns=rets, **ue_kwargs)
+            cert = ue.evaluate(spec, close_data=close_data, **ue_kwargs)
             certificates.append((row.to_dict(), cert))
             logger.info(
                 "Route %s: status=%s score=%.2f gates=%d",
@@ -621,7 +626,7 @@ def run_factor_pool(
         logger.info("Routing top %d candidates to UnifiedEvaluator...", top_n)
         try:
             certs = candidates_to_unified(
-                result, panels, rets, top_n=top_n, **ue_kwargs
+                result, panels, c, top_n=top_n, **ue_kwargs
             )
             cert_output = out_dir / "unified_certificates"
             cert_output.mkdir(parents=True, exist_ok=True)

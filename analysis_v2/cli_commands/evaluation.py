@@ -10,6 +10,7 @@ import tempfile
 # See individual _cmd_* functions for import
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Any, Literal
 
 import numpy as np
@@ -85,24 +86,20 @@ logger = logging.getLogger(__name__)
 
 def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
     # Lazy imports to avoid module-level hang on heavy backtesting dependencies
-    from analysis_v2.backtesting.factor_strategy import (
-        FactorStrategyConfig,
-        run_factor_strategy_backtest,
-    )
     from analysis_v2.core.panel import build_factor_panel
     from analysis_v2.evaluation.protocol.package import (
         CertificatePackage,
         PackageIO,
     )
-    from analysis_v2.evaluation.reporting.oos_certificate import (
-        OOSGateConfig,
-        OOSValidationConfig,
-        generate_oos_certificate,
-    )
+    from analysis_v2.evaluation.reporting.oos_certificate import OOSGateConfig
     from analysis_v2.evaluation.reporting.unified import UnifiedEvaluator
     from analysis_v2.evaluation.statistics.audit.eval_directory import EvalDirectory
     from analysis_v2.evaluation.statistics.candidate import FactorCandidate
-    from analysis_v2.evaluation.unified_types import FactorSpec, UnifiedConfig
+    from analysis_v2.evaluation.unified_types import (
+        FactorSpec,
+        StrategyConfig,
+        UnifiedConfig,
+    )
 
     eval_dir = EvalDirectory(args.eval_root) if args.eval_root else None
     package_dir = pathlib.Path(args.package_dir) if args.package_dir else None
@@ -145,6 +142,26 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
             config=UnifiedConfig(
                 periods=(1, 5, 10, 20),
                 do_backtest=False,
+                # 精确策略回测（top_k/rebalance/成本）走 Step 4.5，通过
+                # backtest_hooks.STRATEGY_RUNNER 委托 run_factor_strategy_backtest
+                # （见 reporting/unified.py._run_strategy_backtest），不再由 CLI
+                # 自己单独调用——这样它才会被 evaluate_batch() 的批量流程一起
+                # record 进 report/ledger。
+                do_strategy_bt=True,
+                strategy_config=StrategyConfig(
+                    top_k=args.top_k,
+                    rebalance=args.rebalance,
+                    direction="long",
+                    commission=args.commission,
+                    slippage=args.slippage,
+                    stamp_tax=args.stamp_tax,
+                ),
+                # "oos" 现在留在 enabled_gates 里，走 UnifiedEvaluator 内置的
+                # OOS walk-forward gate（cert.gates["oos"] / cert.oos_certificate），
+                # 而不是 CLI 另起一次 generate_oos_certificate() —— 阈值通过
+                # gate_configs["oos"] 覆盖，效果等价，但结果会正确参与
+                # cert.status 的裁决（旧写法算出来的 OOS 结果只是摆在旁边，
+                # 从不影响 unified_cert.status）。
                 enabled_gates=[
                     "quality_gate",
                     "fdr",
@@ -152,7 +169,15 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
                     "calendar",
                     "dsr",
                     "pbo",
+                    "oos",
                 ],
+                gate_configs={
+                    "oos": {
+                        "gate_config": OOSGateConfig(
+                            min_oos_sharpe=args.min_oos_sharpe,
+                        ),
+                    },
+                },
             ),
         )
 
@@ -160,8 +185,10 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
         close_data = _load_close_data(args)
         factors_data = _load_factors_data(args, candidate_pkg, candidates)
 
-        # ── Per-candidate evaluation ──
+        # ── 构建候选规格，未评估的先出证书（数据缺失/因子面板构建失败） ──
         certificates: list[FactorEvaluationCertificate] = []
+        evaluable: dict[int, FactorCandidate] = {}
+        specs: list[FactorSpec] = []
         for cand in candidates:
             if cand.name not in factors_data:
                 certificates.append(
@@ -176,60 +203,53 @@ def _cmd_evaluate_batch(args: argparse.Namespace) -> int:
                     )
                 )
                 continue
-
             try:
                 factor_panel = build_factor_panel(factors_data, cand.name)
                 factor_panel = factor_panel * cand.direction
-
                 spec = FactorSpec(
                     name=cand.name,
                     panel=factor_panel,
                     horizon=int(cand.horizon or 1),
                 )
-                # evaluate-batch 是正式候选评估路径，记账（此前只有 `submit` 记账，
-                # 导致 DSR 的账本 N 系统性低估——见 eval-pipeline-coherence-design.md D3）
-                unified_cert = evaluator.evaluate(
-                    spec, close_data=close_data, record=True
+                evaluable[id(spec)] = cand
+                specs.append(spec)
+            except Exception as exc:
+                logger.warning(
+                    "Failed to build factor panel for %s: %s", cand.name, exc
+                )
+                certificates.append(
+                    FactorEvaluationCertificate(
+                        factor_id=cand.factor_id,
+                        factor_name=cand.name,
+                        status="fail",
+                        grade="F",
+                        qsearch_metrics=cand.qsearch_metrics,
+                        failure_reasons=[str(exc)],
+                        metadata=cand.metadata,
+                    )
                 )
 
-                # Strategy backtest
-                strategy_config = FactorStrategyConfig(
-                    top_k=args.top_k,
-                    rebalance=args.rebalance,
-                    direction="long",
-                    commission=args.commission,
-                    slippage=args.slippage,
-                    stamp_tax=args.stamp_tax,
-                )
-                strategy_bt = run_factor_strategy_backtest(
-                    close_data,
-                    factor_panel,
-                    config=strategy_config,
-                )
+        # ── 一次性批量评估：只有这样 scope="batch" 的 fdr gate 才会真正执行
+        # （它只在 evaluate_batch()/_apply_batch_gates() 里跑，逐个调用
+        # evaluate() 永远不会触发它——这是此前 evaluate-batch 配置了 "fdr"
+        # 却从未真正校正过的根因）。record=True：evaluate-batch 是正式候选评估
+        # 路径，记账（此前只有 `submit` 记账，导致 DSR 的账本 N 系统性低估——
+        # 见 eval-pipeline-coherence-design.md D3）。ledger/report 的写入被
+        # UnifiedEvaluator 推迟到 fdr 改判之后，磁盘上不会再出现"FDR 判了 FAIL
+        # 但报告文件仍写着 PASS"的不一致。 ──
+        unified_certs = evaluator.evaluate_batch(specs, close_data=close_data, record=True)
 
-                # OOS certificate
-                oos = generate_oos_certificate(
-                    factor_panel,
-                    close_data,
-                    config=OOSValidationConfig(
-                        horizon=int(cand.horizon or 1),
-                        gate_config=OOSGateConfig(
-                            min_oos_sharpe=args.min_oos_sharpe,
-                        ),
-                    ),
-                    backtest_fn=None,
-                )
-
+        for unified_cert in unified_certs:
+            cand = evaluable[id(unified_cert.spec)]
+            try:
                 cert = _build_evaluation_certificate(
-                    cand,
-                    unified_cert,
-                    strategy_bt,
-                    oos,
-                    min_coverage=args.min_coverage,
+                    cand, unified_cert, min_coverage=args.min_coverage
                 )
                 certificates.append(cert)
             except Exception as exc:
-                logger.debug("Evaluation failed for %s: %s", cand.name, exc)
+                logger.debug(
+                    "Certificate conversion failed for %s: %s", cand.name, exc
+                )
                 certificates.append(
                     FactorEvaluationCertificate(
                         factor_id=cand.factor_id,
@@ -356,6 +376,12 @@ def _load_factors_data(args: argparse.Namespace, pkg, candidates: list) -> dict:
             else:
                 logger.warning("Skipping factor %s: unsupported format", name)
         return result
+    logger.warning(
+        "candidate package has no factors_data — generating synthetic (Gaussian "
+        "noise) factor panels for %d candidate(s); resulting certificates are "
+        "evaluated against fabricated data, not real factor values",
+        len(candidates),
+    )
     rng = np.random.default_rng(42)
     close = _load_close_data(args)
     result: dict = {}
@@ -390,22 +416,35 @@ def _grade(score: float) -> str:
     return "D"
 
 
-def _failure_reasons(
-    unified_cert: Any,
+def _coverage_ratio(qg: Any) -> float:
+    """`qg.capacity_analysis` 可以在 `qg` 非空时仍然是 None（见
+    `evaluation/statistics/quality_gate.py` 的空面板分支），单独判空一次，
+    别处直接叠 `qg.capacity_analysis.coverage_ratio if qg else 0.0` 在这种
+    情况下会抛 AttributeError。"""
+    if qg is None or getattr(qg, "capacity_analysis", None) is None:
+        return 0.0
+    return float(qg.capacity_analysis.coverage_ratio)
+
+
+def _extra_failure_reasons(
     bt: Any,
     oos: Any,
     diagnostics: dict[str, Any],
     *,
-    min_coverage: float = 0.3,
+    min_coverage: float,
+    coverage: float,
 ) -> list[str]:
-    qg = unified_cert.quality_gate_result
-    coverage = qg.capacity_analysis.coverage_ratio if qg else 0.0
+    """CLI 自己额外把关的几项（回撤/费后 Sharpe/持仓数/覆盖率）。
+
+    quality_gate/fdr/regime/calendar/dsr/pbo/oos 这些 Gate 自己的失败原因
+    不在这里重算——它们已经在 `unified_cert.failure_reasons` 里，见
+    `_build_evaluation_certificate`。这个函数只补 UnifiedEvaluator 不知道、
+    只有 CLI（因为它知道 strategy backtest 的成本/持仓细节）能判断的部分。
+    """
     failures = []
-    if qg and qg.status.lower() in {"failed", "fail"}:
-        failures.append("quality gate failed")
     if coverage < min_coverage:
         failures.append(f"coverage {coverage:.1%} < {min_coverage:.0%}")
-    if not oos.pass_gate:
+    if oos is not None and not oos.pass_gate:
         failures.extend(oos.failure_reasons)
     if bt.max_drawdown is not None and bt.max_drawdown < -0.5:
         failures.append(f"max drawdown {bt.max_drawdown:.1%}")
@@ -418,7 +457,7 @@ def _failure_reasons(
 
 def _recommendations(oos: Any, diagnostics: dict[str, Any]) -> list[str]:
     recommendations = []
-    if oos.oos_data_insufficient:
+    if oos is not None and oos.oos_data_insufficient:
         recommendations.append("extend evaluation history before production use")
     if diagnostics.get("avg_turnover", 0.0) > 1.0:
         recommendations.append("turnover high; test lower rebalance frequency")
@@ -430,12 +469,12 @@ def _final_score(
 ) -> float:
     qg = unified_cert.quality_gate_result
     ic_score = _clip_score(abs(qg.ic_analysis.ic_ir if qg else 0.0), 0.0, 1.0)
-    oos_score = _clip_score(oos.oos_sharpe, 0.0, 1.5)
+    oos_sharpe = oos.oos_sharpe if oos is not None else 0.0
+    oos_score = _clip_score(oos_sharpe, 0.0, 1.5)
     dd_score = _clip_score(1.0 + (bt.max_drawdown or 0.0), 0.5, 1.0)
-    consistency_score = _clip_score(oos.direction_consistency, 0.5, 1.0)
-    coverage_score = _clip_score(
-        qg.capacity_analysis.coverage_ratio if qg else 0.0, 0.0, 1.0
-    )
+    direction_consistency = oos.direction_consistency if oos is not None else 0.0
+    consistency_score = _clip_score(direction_consistency, 0.5, 1.0)
+    coverage_score = _clip_score(_coverage_ratio(qg), 0.0, 1.0)
     turnover = diagnostics.get("avg_turnover", 0.0)
     turnover_score = _clip_score(1.0 - min(turnover, 1.0), 0.0, 1.0)
     return float(
@@ -451,25 +490,57 @@ def _final_score(
     )
 
 
+_EMPTY_BACKTEST_RESULT = SimpleNamespace(
+    total_return=0.0,
+    annual_return=0.0,
+    sharpe_ratio=0.0,
+    max_drawdown=0.0,
+    win_rate=0.0,
+    trades=0,
+)
+
+
 def _build_evaluation_certificate(
     candidate: FactorCandidate,  # noqa: F821
     unified_cert: Any,
-    strategy_bt: Any,
-    oos: Any,
     *,
     min_coverage: float = 0.3,
 ) -> FactorEvaluationCertificate:
+    """把 UnifiedEvaluator 的 `FactorCertificate` 转成 CLI 的
+    `FactorEvaluationCertificate`——只做字段格式转换，不重新判定。
+
+    `unified_cert.status`/`.gates`/`.failure_reasons` 已经由
+    `UnifiedEvaluator._consolidate()` 汇总了每一个 enabled_gates 里的 Gate
+    （quality_gate/fdr/regime/calendar/dsr/pbo/oos），这里直接继承，不再像
+    旧版本那样只读 `quality_gate_result` 单独重算一遍——那样等于把 fdr/dsr/
+    pbo/oos 的裁决全部丢弃，即使它们确实跑过。
+    """
     qg = unified_cert.quality_gate_result
-    bt = strategy_bt.result
-    _ = qg.capacity_analysis.coverage_ratio if qg else 0.0
-    failure_reasons = _failure_reasons(
-        unified_cert, bt, oos, strategy_bt.diagnostics, min_coverage=min_coverage
+    strategy_bt = unified_cert.strategy_backtest
+    oos = unified_cert.oos_certificate
+    bt = strategy_bt.result if strategy_bt is not None else _EMPTY_BACKTEST_RESULT
+    diagnostics = strategy_bt.diagnostics if strategy_bt is not None else {}
+    coverage = _coverage_ratio(qg)
+
+    extra_failures = _extra_failure_reasons(
+        bt, oos, diagnostics, min_coverage=min_coverage, coverage=coverage
     )
-    recommendations = _recommendations(oos, strategy_bt.diagnostics)
-    score = _final_score(unified_cert, bt, oos, strategy_bt.diagnostics)
-    if failure_reasons:
+    # unified_cert.failure_reasons 已经包含每个 blocking/weak gate 的
+    # "Gate[xxx]: STATUS score=..." 条目；CLI 只追加它独有的判定项。
+    failure_reasons = list(unified_cert.failure_reasons) + extra_failures
+    recommendations = list(unified_cert.recommendations) + _recommendations(
+        oos, diagnostics
+    )
+    score = _final_score(unified_cert, bt, oos, diagnostics)
+
+    # status 以 unified_cert.status（Gate 裁决）为准，CLI 的 extra_failures
+    # 和 score>=70 门槛只能让它变差，不能让一个已经被 Gate 判 FAIL/WEAK 的
+    # 因子在这里被判回 pass。
+    if unified_cert.status == "FAIL" or extra_failures:
         status = "fail"
-    elif score >= 70 and oos.pass_gate:
+    elif unified_cert.status == "WEAK":
+        status = "weak"
+    elif score >= 70 and (oos is None or oos.pass_gate):
         status = "pass"
     else:
         status = "weak"
@@ -497,7 +568,7 @@ def _build_evaluation_certificate(
         status=status,
         grade=grade,
         ic=ic_data,
-        oos=oos.to_dict(),
+        oos=oos.to_dict() if oos is not None else {},
         backtest={
             "total_return": bt.total_return,
             "annual_return": bt.annual_return,
@@ -506,6 +577,7 @@ def _build_evaluation_certificate(
             "win_rate": bt.win_rate,
             "trades": bt.trades,
         },
+        cost_capacity={"coverage_ratio": coverage},
         qsearch_metrics=candidate.qsearch_metrics,
         final_score=score,
         failure_reasons=failure_reasons,

@@ -470,9 +470,17 @@ from analysis_v2.core.backtest_hooks import (
     RUNNER as _HOOK_RUNNER,
 )
 from analysis_v2.core.backtest_hooks import (
+    STRATEGY_CONFIG as _HOOK_STRATEGY_CONFIG,
+)
+from analysis_v2.core.backtest_hooks import (
+    STRATEGY_RUNNER as _HOOK_STRATEGY_RUNNER,
+)
+from analysis_v2.core.backtest_hooks import (
     BacktestHookRegistry as _HookRegistry,
 )
 
 _HookRegistry.register(_HOOK_RUNNER, BacktestRunner)
 _HookRegistry.register(_HOOK_CONFIG, BacktestConfig)
 _HookRegistry.register(_HOOK_PWF, purged_walk_forward_backtest)
+_HookRegistry.register(_HOOK_STRATEGY_RUNNER, run_factor_strategy_backtest)
+_HookRegistry.register(_HOOK_STRATEGY_CONFIG, FactorStrategyConfig)
