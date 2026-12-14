@@ -59,15 +59,20 @@ class TestETFTrendR2:
         assert result.shape == close.shape
 
     def test_uptrend_ranks_higher(self):
-        """Steady uptrend should have high R^2 and thus high rank."""
+        """Steady uptrend should rank higher than choppy series; zero-variance flat stays NaN."""
+        rng = np.random.default_rng(42)
         idx = pd.date_range("2026-01-01", periods=40, freq="B")
         trend = 100.0 + np.arange(40, dtype=float) * 0.5
-        noise = np.random.randn(40) * 0.1
+        noise = rng.normal(0.0, 0.1, 40)
+        choppy = 100.0 + np.cumsum(rng.normal(0.0, 1.5, 40))
         flat = np.full(40, 100.0)
-        close = pd.DataFrame({"UPTREND": trend + noise, "FLAT": flat}, index=idx)
+        close = pd.DataFrame(
+            {"UPTREND": trend + noise, "CHOPPY": choppy, "FLAT": flat}, index=idx
+        )
         result = compute_etf_trend_r2(close)
         last = result.iloc[-1]
-        assert last["UPTREND"] > last["FLAT"], "Uptrend ETF should rank higher"
+        assert last["UPTREND"] > last["CHOPPY"], "Uptrend ETF should rank higher than choppy ETF"
+        assert pd.isna(last["FLAT"]), "Zero-variance flat ETF should remain NaN (no fillna(0) bias)"
 
 
 class TestETFComposite:

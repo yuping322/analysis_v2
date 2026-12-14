@@ -43,6 +43,8 @@ dependencies = [
     "httpx>=0.27.0",
     "cvxpy>=1.4",
     "osqp>=0.6",
+    # Required by analysis_v2.core.{ic_core,preprocess} and factors.risk_model.covariance (since 29bc8fc)
+    "quant-core>=1.0.0",
 ]
 
 [project.scripts]

@@ -34,10 +34,10 @@ def test_continuous_linear_default():
 
 def test_continuous_with_cash_floor():
     a = ContinuousCashAllocator(min_cash_ratio=0.3)
-    assert a.exposure(0.0) == 0.3  # floor clamped up
-    assert a.exposure(0.2) == 0.3
-    assert a.exposure(0.5) == 0.5  # unchanged above floor
-    assert a.exposure(1.0) == 1.0
+    assert a.exposure(0.0) == 0.0  # bear regime -> 0% exposure (100% cash)
+    assert a.exposure(0.2) == 0.2
+    assert a.exposure(0.5) == 0.5  # unchanged below cap (1 - 0.3 = 0.7)
+    assert a.exposure(1.0) == pytest.approx(0.7)  # capped by min_cash_ratio=0.3
 
 
 # ─── ThresholdCashAllocator ───────────────────────────────────────────
