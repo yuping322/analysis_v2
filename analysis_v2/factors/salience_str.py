@@ -160,7 +160,7 @@ class SalienceSTRFactorBase(FactorBase):
         panel = panel.sort_index()
         pct_chg = panel.pct_change()
 
-        available = pct_chg.dropna(how="all", thresh=2).index.tolist()
+        available = pct_chg.dropna(thresh=2).index.tolist()
         if not available:
             return pd.DataFrame()
         pct_chg = pct_chg.loc[available[0] :]

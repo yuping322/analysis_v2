@@ -58,12 +58,14 @@ def _financial_frame_with_pub(df: pd.DataFrame | None) -> pd.DataFrame | None:
     if idx_name is not None and idx_name in df.columns:
         df = df.rename_axis(index="_idx_renamed")
     work = df.reset_index(drop=False)
-    if "report_date" in work.columns:
-        dt = pd.to_datetime(work["report_date"], errors="coerce")
+    if "pub_date" in work.columns:
+        dt = pd.to_datetime(work["pub_date"], errors="coerce")
+    elif "notice_date" in work.columns:
+        dt = pd.to_datetime(work["notice_date"], errors="coerce")
     elif "date" in work.columns:
         dt = pd.to_datetime(work["date"], errors="coerce")
-    elif "pub_date" in work.columns:
-        dt = pd.to_datetime(work["pub_date"], errors="coerce")
+    elif "report_date" in work.columns:
+        dt = pd.to_datetime(work["report_date"], errors="coerce")
     else:
         cand = work.iloc[:, 0]
         dt = pd.to_datetime(cand, errors="coerce")

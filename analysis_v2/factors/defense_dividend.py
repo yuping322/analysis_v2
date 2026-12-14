@@ -49,23 +49,31 @@ def _load_val_series(
     else:
         start = "2000-01-01"
 
-    panel = cache.load_meta_panel("stock_valuation", start, end_date)
-    if not isinstance(panel, dict) or not panel:
-        return None
+    cache_key = (col, start, end_date)
+    wide_cache = globals().setdefault("_VAL_WIDE_CACHE", {})
+    if cache_key not in wide_cache:
+        panel = cache.load_meta_panel("stock_valuation", start, end_date)
+        if not isinstance(panel, dict) or not panel:
+            return None
+        frames = []
+        for date_str, df in panel.items():
+            if col in df.columns and "symbol" in df.columns:
+                sub = df[["symbol", col]].copy()
+                sub["_dt"] = pd.Timestamp(date_str)
+                sub["_sym"] = sub["symbol"].astype(str).str.lower().str.strip()
+                frames.append(sub)
+        if not frames:
+            return None
+        all_df = pd.concat(frames, ignore_index=True)
+        wide_cache[cache_key] = all_df.pivot_table(index="_dt", columns="_sym", values=col, aggfunc="first").sort_index()
 
+    wide = wide_cache[cache_key]
     sym = symbol.lower().strip()
-    items = []
-    for date_str, df in panel.items():
-        if col not in df.columns:
-            continue
-        sub = df[df["symbol"].str.lower().str.strip() == sym]
-        if not sub.empty:
-            items.append((pd.Timestamp(date_str), sub.iloc[0][col]))
-
-    if not items:
+    if sym not in wide.columns:
         return None
-
-    result = pd.Series(dict(items)).sort_index()
+    result = wide[sym].dropna()
+    if result.empty:
+        return None
     if count and len(result) > count:
         result = result.iloc[-count:]
     return result
@@ -240,7 +248,7 @@ class DividendScoreFactor(FactorBase):
         dv_std = dv_ttm.rolling(20, min_periods=3).std()
         stability = -_safe_div(dv_std, dv_mean)
         # 股息率 + 稳定性 rank 平均
-        parts = [dv_ttm.rank(pct=True), stability.rank(pct=True)]
+        parts = [dv_ttm.expanding(min_periods=20).rank(pct=True), stability.expanding(min_periods=20).rank(pct=True)]
         combined = pd.concat(parts, axis=1).mean(axis=1)
         return _trim_result(combined, count)
 
@@ -271,7 +279,7 @@ class DividendQualityFactor(FactorBase):
         growth = dv_ttm.pct_change(fill_method=None)
         # 匹配 add_dividend_factors: growth rank 取负号
         result = pd.concat(
-            [dv_ttm.rank(pct=True), stability.rank(pct=True), -growth.rank(pct=True)],
+            [dv_ttm.expanding(min_periods=20).rank(pct=True), stability.expanding(min_periods=20).rank(pct=True), -growth.expanding(min_periods=20).rank(pct=True)],
             axis=1,
         ).mean(axis=1)
         return _trim_result(result, count)

@@ -675,6 +675,15 @@ class FactorCache:
 
         base = self._cache_dir / "market_data" / "daily" / "stock_daily"
         if not base.exists():
+            try:
+                from analysis_v2.data.context import DataSourceContext
+                ds = DataSourceContext.get_data_source()
+                if ds is not None and hasattr(ds, "get_market_panels"):
+                    res = ds.get_market_panels(start=start, end=end, columns=columns)
+                    if isinstance(res, dict) and len(res) > 0:
+                        return res
+            except Exception:
+                pass
             logger.warning("Market data not found at %s", base)
             return {}
 
@@ -801,6 +810,24 @@ class FactorCache:
                     partition_key=partition_key,
                 )
             return daily_base  # type: ignore[return-value]
+
+        # ── Fallback: 从当前 DataSourceContext 获取（解除对本地 data_cache 硬编码路径的依赖）──
+        try:
+            from analysis_v2.data.context import DataSourceContext
+            ds = DataSourceContext.get_data_source()
+            if ds is not None and hasattr(ds, "get_meta_panel"):
+                res = ds.get_meta_panel(
+                    table,
+                    start=start,
+                    end=end,
+                    ignore_partition=ignore_partition,
+                )
+                if isinstance(res, dict) and len(res) > 0:
+                    return res
+                if isinstance(res, pd.DataFrame) and not res.empty:
+                    return res
+        except Exception:
+            pass
 
         logger.warning(
             "Meta table '%s' not found at %s or %s", table, meta_base, daily_base

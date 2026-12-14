@@ -24,11 +24,22 @@ from .base import FactorBase, FactorRegistry
 
 
 def ts_rank(series: pd.Series, window: int) -> pd.Series:
-    """Rolling rank of the last value within the window, normalized to [0,1]."""
-    return series.rolling(window).apply(
-        lambda x: pd.Series(x).rank().iloc[-1] / len(x) if len(x) > 0 else np.nan,
-        raw=False,
-    )
+    """Rolling rank of the last value within the window, normalized to [0,1] (vectorized numpy)."""
+    w = int(window)
+    arr = np.asarray(series, dtype=float)
+    n = len(arr)
+    out = np.full(n, np.nan, dtype=float)
+    if w <= 0 or n < w:
+        return pd.Series(out, index=series.index)
+    win = np.lib.stride_tricks.sliding_window_view(arr, w)
+    last = win[:, -1:]
+    has_nan = np.isnan(win).any(axis=1)
+    lt = np.sum(win < last, axis=1)
+    eq = np.sum(win == last, axis=1)
+    rk = (lt + 0.5 * (eq + 1.0)) / float(w)
+    rk[has_nan] = np.nan
+    out[w - 1 :] = rk
+    return pd.Series(out, index=series.index)
 
 
 def ts_sum(series: pd.Series, window: int) -> pd.Series:
@@ -57,29 +68,35 @@ def ts_min(series: pd.Series, window: int) -> pd.Series:
 
 
 def ts_argmax(series: pd.Series, window: int) -> pd.Series:
-    """Rolling index of max value (0-based within window), NaN-safe."""
-
-    def _argmax_safe(x):
-        valid = ~np.isnan(x)
-        if not valid.any():
-            return np.nan
-        valid_idx = np.where(valid)[0]
-        return valid_idx[np.argmax(x[valid])]
-
-    return series.rolling(window).apply(_argmax_safe, raw=True)
+    """Rolling index of max value (0-based within window), NaN-safe (vectorized numpy)."""
+    w = int(window)
+    arr = np.asarray(series, dtype=float)
+    n = len(arr)
+    out = np.full(n, np.nan, dtype=float)
+    if w <= 0 or n < w:
+        return pd.Series(out, index=series.index)
+    win = np.lib.stride_tricks.sliding_window_view(arr, w)
+    has_nan = np.isnan(win).any(axis=1)
+    idx = np.argmax(np.where(np.isnan(win), -np.inf, win), axis=1).astype(float)
+    idx[has_nan] = np.nan
+    out[w - 1 :] = idx
+    return pd.Series(out, index=series.index)
 
 
 def ts_argmin(series: pd.Series, window: int) -> pd.Series:
-    """Rolling index of min value (0-based within window), NaN-safe."""
-
-    def _argmin_safe(x):
-        valid = ~np.isnan(x)
-        if not valid.any():
-            return np.nan
-        valid_idx = np.where(valid)[0]
-        return valid_idx[np.argmin(x[valid])]
-
-    return series.rolling(window).apply(_argmin_safe, raw=True)
+    """Rolling index of min value (0-based within window), NaN-safe (vectorized numpy)."""
+    w = int(window)
+    arr = np.asarray(series, dtype=float)
+    n = len(arr)
+    out = np.full(n, np.nan, dtype=float)
+    if w <= 0 or n < w:
+        return pd.Series(out, index=series.index)
+    win = np.lib.stride_tricks.sliding_window_view(arr, w)
+    has_nan = np.isnan(win).any(axis=1)
+    idx = np.argmin(np.where(np.isnan(win), np.inf, win), axis=1).astype(float)
+    idx[has_nan] = np.nan
+    out[w - 1 :] = idx
+    return pd.Series(out, index=series.index)
 
 
 def ts_sma(series: pd.Series, window: int, weight: int = 1) -> pd.Series:
@@ -194,10 +211,18 @@ def _ternary(
 
 
 def decay_linear(series: pd.Series, window: int) -> pd.Series:
-    """Weighted moving average with linearly decaying weights."""
-    weights = np.arange(1, window + 1, dtype=float)
-    weights = weights / weights.sum()
-    return series.rolling(window).apply(lambda x: np.dot(x, weights), raw=True)
+    """Weighted moving average with linearly decaying weights (vectorized numpy)."""
+    w = int(window)
+    arr = np.asarray(series, dtype=float)
+    n = len(arr)
+    out = np.full(n, np.nan, dtype=float)
+    if w <= 0 or n < w:
+        return pd.Series(out, index=series.index)
+    weights = np.arange(1, w + 1, dtype=float)
+    weights /= weights.sum()
+    win = np.lib.stride_tricks.sliding_window_view(arr, w)
+    out[w - 1 :] = win @ weights
+    return pd.Series(out, index=series.index)
 
 
 # =====================================================================
@@ -4448,27 +4473,18 @@ ALPHA191_EXPR = {
 
 
 def _sma(series: pd.Series, n: int, m: int) -> pd.Series:
-    """Exponential moving average in the style of Chinese SMA: SMA(X, N, M) = (M*X + (N-M)*SMA_prev) / N."""
-    result = pd.Series(np.nan, index=series.index, dtype=float)
+    """Exponential moving average in the style of Chinese SMA: SMA(X, N, M) = (M*X + (N-M)*SMA_prev) / N.
+
+    Vectorized via pandas C-engine ewm(alpha=m/n, adjust=False, ignore_na=True) with exact NaN carry-forward.
+    """
     if len(series) == 0:
-        return result
-    first_pos = series.first_valid_index()
-    if first_pos is None:
-        return result
-    first_loc = series.index.get_loc(first_pos)
-    result.iloc[first_loc] = series.iloc[first_loc]
-    for i in range(first_loc + 1, len(series)):
-        if pd.isna(series.iloc[i]):
-            if not pd.isna(result.iloc[i - 1]):
-                result.iloc[i] = result.iloc[i - 1]
-        else:
-            prev_val = (
-                result.iloc[i - 1]
-                if not pd.isna(result.iloc[i - 1])
-                else series.iloc[i]
-            )
-            result.iloc[i] = (m * series.iloc[i] + (n - m) * prev_val) / n
-    return result
+        return pd.Series(np.nan, index=series.index, dtype=float)
+    alpha = float(m) / float(n)
+    if alpha <= 0.0:
+        return series.ffill().astype(float)
+    if alpha >= 1.0:
+        return series.ffill().astype(float)
+    return series.astype(float).ewm(alpha=alpha, adjust=False, ignore_na=True).mean()
 
 
 @FactorRegistry.register("alpha191_001", aliases=["alpha191_001"])
@@ -5351,10 +5367,7 @@ class Alpha191_023(FactorBase):
         ret = returns(close)
 
         vol_ratio = safe_divide(volume, ts_mean(volume, 20))
-        decay = vol_ratio.rolling(9).apply(
-            lambda x: np.dot(x, np.arange(1, 10)) / 45 if len(x) == 9 else np.nan,
-            raw=True,
-        )
+        decay = decay_linear(vol_ratio, 9)
         rank_val = (
             (delta(close, 7) * (1 - decay.expanding().rank(pct=True)))
             .expanding()
@@ -5437,12 +5450,18 @@ class Alpha191_025(FactorBase):
         weights = np.array([0.9**i for i in range(12, 0, -1)])
         weights = weights / weights.sum()
 
-        wma1 = w1.rolling(12).apply(
-            lambda x: np.dot(x[-12:], weights) if len(x) >= 12 else np.nan, raw=True
-        )
-        wma2 = w2.rolling(12).apply(
-            lambda x: np.dot(x[-12:], weights) if len(x) >= 12 else np.nan, raw=True
-        )
+        def _fast_wma(s, w):
+            arr = s.to_numpy(dtype=float, copy=False)
+            n = len(arr)
+            k = len(w)
+            out = np.full(n, np.nan, dtype=float)
+            if n >= k:
+                win = np.lib.stride_tricks.sliding_window_view(arr, k)
+                out[k - 1:] = win @ w
+            return pd.Series(out, index=s.index)
+
+        wma1 = _fast_wma(w1, weights)
+        wma2 = _fast_wma(w2, weights)
 
         result = wma1 + wma2
 
