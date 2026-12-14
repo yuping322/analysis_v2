@@ -107,13 +107,19 @@ def enforce_min_holdings(
             picks = list(candidates.values[:n_needed])
 
         if cfg.fill_strategy == "dilute":
-            # Equal-weight across the K = min_holdings positions: existing
-            # selections retain their slot, picks fill the remainder, every
-            # selected position gets 1 / K. Total row sum = 1.0.
-            per_holding = 1.0 / cfg.min_holdings
+            # Preserve existing relative weights & total invested exposure even if
+            # fewer than n_needed candidates are available (use n_added = len(picks)).
+            n_added = len(picks)
+            total_exp = float(row[held_symbols].sum()) if len(held_symbols) > 0 else 1.0
+            denom_k = float(len(held_symbols) + n_added)
+            fill_share = total_exp * (n_added / denom_k) if denom_k > 0 else 0.0
+            keep_scale = (total_exp - fill_share) / total_exp if total_exp > 1e-12 else 0.0
+            per_pick = fill_share / float(n_added) if n_added > 0 else 0.0
             keep = set(held_symbols) | set(picks)
-            for sym in keep:
-                out.at[date, sym] = per_holding
+            for sym in held_symbols:
+                out.at[date, sym] = float(row[sym]) * keep_scale
+            for sym in picks:
+                out.at[date, sym] = per_pick
             for sym in out.columns:
                 if sym not in keep:
                     out.at[date, sym] = 0.0

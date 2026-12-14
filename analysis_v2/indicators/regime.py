@@ -65,7 +65,8 @@ def classify_regime(
     ann_factor = 252
     annualized = returns.rolling(cfg.lookback_days).mean() * ann_factor
     volatility = returns.rolling(cfg.lookback_days).std() * np.sqrt(ann_factor)
-    vol_threshold = volatility.quantile(cfg.high_vol_percentile)
+    # Causal expanding quantile to eliminate full-sample lookahead bias
+    vol_threshold = volatility.expanding(min_periods=cfg.lookback_days).quantile(cfg.high_vol_percentile)
 
     regimes = pd.Series(index=returns.index, dtype=object)
     bull_mask = annualized > cfg.bull_annual_return

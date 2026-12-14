@@ -122,11 +122,13 @@ def generate_strategy_oos_certificate(
     n_windows = len(windows)
     is_sharpe = float(np.mean(is_sharpes)) if is_sharpes else 0.0
     oos_sharpe = float(np.mean(oos_sharpes)) if oos_sharpes else 0.0
-    decay = (
-        max(0.0, 1.0 - abs(oos_sharpe) / abs(is_sharpe))
-        if abs(is_sharpe) > 1e-12
-        else (0.0 if abs(oos_sharpe) <= 1e-12 else 1.0)
-    )
+    # Sign-aware Sharpe decay: sign flip (IS > 0 -> OOS <= 0) must yield >= 1.0 decay
+    if is_sharpe > 1e-12:
+        decay = max(0.0, 1.0 - oos_sharpe / is_sharpe)
+    elif is_sharpe < -1e-12:
+        decay = 1.0 if oos_sharpe <= 0.0 else 0.0
+    else:
+        decay = 0.0 if oos_sharpe >= 0.0 else 1.0
     direction = (
         float(np.mean([value > 0 for value in oos_sharpes])) if oos_sharpes else 0.0
     )

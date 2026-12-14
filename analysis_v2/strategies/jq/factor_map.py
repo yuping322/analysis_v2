@@ -204,18 +204,22 @@ def compute_computed_factors(
             20, min_periods=5
         ).mean().replace(0, np.nan)
 
-    # ATR
+    # ATR (element-wise 2D True Range normalized by close; np.fmax avoids NaN propagation)
     high = pool.get("high", close)
     low = pool.get("low", close)
-    tr = pd.concat(
-        [high - low, (high - close.shift()).abs(), (low - close.shift()).abs()], axis=1
-    ).max(axis=1)
-    pool["_computed_atr14"] = tr.rolling(14, min_periods=5).mean()
+    prev_close = close.shift(1)
+    tr = np.fmax(
+        np.fmax(high - low, (high - prev_close).abs()),
+        (low - prev_close).abs(),
+    )
+    rel_tr = tr / close.replace(0, np.nan)
+    pool["_computed_atr14"] = rel_tr.rolling(14, min_periods=5).mean()
     pool["_computed_neg_atr14"] = -pool["_computed_atr14"]
-    pool["_computed_neg_atr6"] = -tr.rolling(6, min_periods=3).mean()
+    pool["_computed_neg_atr6"] = -rel_tr.rolling(6, min_periods=3).mean()
 
-    # EMA
-    pool["_computed_ema12"] = close.ewm(span=12, adjust=False).mean()
+    # EMA bias (dimensionless relative deviation instead of raw price level)
+    ema12 = close.ewm(span=12, adjust=False).mean()
+    pool["_computed_ema12"] = close / ema12.replace(0, np.nan) - 1.0
 
     # 52-week close rank (fifty_two_week_close_rank)
     # rank of current close within past 252 days

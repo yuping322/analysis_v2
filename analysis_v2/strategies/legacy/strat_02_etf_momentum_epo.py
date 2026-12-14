@@ -68,12 +68,14 @@ def momentum_score(
     recent = close_panel.iloc[-lookback:]
     scores: dict[str, float] = {}
     for col in recent.columns:
-        y = np.log(recent[col].dropna().values)
-        if len(y) < lookback // 2:
+        raw_vals = recent[col].dropna().values
+        raw_vals = raw_vals[raw_vals > 0]
+        if len(raw_vals) < lookback // 2:
             continue
+        y = np.log(raw_vals)
         x = np.arange(len(y))
         slope, intercept = np.polyfit(x, y, 1)
-        annualized_return = math.pow(math.exp(slope), 250) - 1
+        annualized_return = math.exp(max(-20.0, min(20.0, slope * 250.0))) - 1.0
         residuals = y - (slope * x + intercept)
         ss_res = np.sum(residuals**2)
         ss_tot = (len(y) - 1) * np.var(y, ddof=1)
@@ -138,11 +140,13 @@ def epo(
         if a is None:
             msg = "anchor required for 'anchored' method"
             raise ValueError(msg)
-        # endogenous gamma (eq 10 area)
-        gamma = np.sqrt(a.T @ cov_tilde @ a) / np.sqrt(
-            s.T @ inv_shrunk_cov @ cov_tilde @ inv_shrunk_cov @ s
-        )
-        epo_weights = inv_shrunk_cov @ (((1 - w) * gamma * s) + (w * I @ V @ a))
+        # endogenous gamma (eq 10 area) with zero-signal guard
+        denom_quad = float(s.T @ inv_shrunk_cov @ cov_tilde @ inv_shrunk_cov @ s)
+        if denom_quad <= 1e-18:
+            epo_weights = a.copy()
+        else:
+            gamma = np.sqrt(max(0.0, float(a.T @ cov_tilde @ a))) / np.sqrt(denom_quad)
+            epo_weights = inv_shrunk_cov @ (((1 - w) * gamma * s) + (w * I @ V @ a))
     else:
         msg = f"Unknown epo method: {method!r}"
         raise ValueError(msg)
@@ -235,7 +239,7 @@ class Strat02_ETF_Momentum_EPO(BaseStrategy):
         if len(matched) < 2:
             return _equal_weights(signals)
 
-        prices = close_panel[matched]
+        prices = close_panel[matched].iloc[-self.return_lookback:]
         returns = prices.pct_change().dropna()
         if returns.empty or len(returns) < 5:
             return _equal_weights(signals)

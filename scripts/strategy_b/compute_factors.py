@@ -232,15 +232,15 @@ def _ind_neutralize(factor: pd.DataFrame, industry_df: pd.DataFrame) -> pd.DataF
 
 
 def factor_corr_c10_amt20(close, volume, amount) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
-    ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
+    ts_corr = close.rolling(10).corr(volume)
+    ts_amt_std = np.log(amount + 1).rolling(20).std()
     val = _cross_zscore(_negate(ts_corr)) + _cross_zscore(_negate(ts_amt_std))
     return _cross_rank(val).fillna(0.5)
 
 
 def factor_val_pb_amt_corr(close, volume, amount, pb) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
-    ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
+    ts_corr = close.rolling(10).corr(volume)
+    ts_amt_std = np.log(amount + 1).rolling(20).std()
     val = (
         _cross_zscore(_negate(pb))
         + _cross_zscore(_negate(ts_amt_std))
@@ -260,8 +260,8 @@ def factor_xa_qvix500_mom10_amt_corr(
     ts_mom = close - close.shift(10)
     qvix_term = ts_mom.mul(-rv20, axis=0)
 
-    ts_corr = close.T.rolling(10).corr(volume.T).T
-    ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
+    ts_corr = close.rolling(10).corr(volume)
+    ts_amt_std = np.log(amount + 1).rolling(20).std()
     val = (
         _cross_zscore(qvix_term)
         + _cross_zscore(_negate(ts_amt_std))
@@ -271,30 +271,30 @@ def factor_xa_qvix500_mom10_amt_corr(
 
 
 def factor_val_pb_corr_only(close, volume, pb) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    ts_corr = close.rolling(10).corr(volume)
     val = _cross_zscore(_negate(pb)) + _cross_zscore(_negate(ts_corr))
     return _cross_rank(val).fillna(0.5)
 
 
 def factor_corr_c10_only(close, volume) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
+    ts_corr = close.rolling(10).corr(volume)
     val = _cross_zscore(_negate(ts_corr))
     return _cross_rank(val).fillna(0.5)
 
 
 def factor_corr_c10_vol60(close, volume) -> pd.DataFrame:
-    ts_corr = close.T.rolling(10).corr(volume.T).T
-    ts_vol_std = np.log(volume + 1).T.rolling(60).std().T
+    ts_corr = close.rolling(10).corr(volume)
+    ts_vol_std = np.log(volume + 1).rolling(60).std()
     val = _cross_zscore(_negate(ts_corr)) + _cross_zscore(_negate(ts_vol_std))
     return _cross_rank(val).fillna(0.5)
 
 
 def factor_llr_low_corr_amt(close, volume, amount) -> pd.DataFrame:
-    ts_mean = close.T.rolling(60).mean().T
-    ts_std = close.T.rolling(60).std(ddof=0).T
+    ts_mean = close.rolling(60).mean()
+    ts_std = close.rolling(60).std(ddof=0)
     ts_z = (close - ts_mean) / ts_std.replace(0, np.nan)
-    ts_corr = close.T.rolling(10).corr(volume.T).T
-    ts_amt_std = np.log(amount + 1).T.rolling(20).std().T
+    ts_corr = close.rolling(10).corr(volume)
+    ts_amt_std = np.log(amount + 1).rolling(20).std()
     val = (
         _cross_zscore(_negate(ts_z))
         + _cross_zscore(_negate(ts_corr))
@@ -317,10 +317,10 @@ def factor_v34a_simple(
     """
     v34a_ind_neutral_champion (近似版, 带可选行业中性化).
     """
-    ts_corr = close.T.rolling(10).corr(volume.T).T
-    narrow = ((high - low) / close).T.rolling(20).mean().T
-    ts_mean = close.T.rolling(60).mean().T
-    ts_std = close.T.rolling(60).std(ddof=0).T
+    ts_corr = close.rolling(10).corr(volume)
+    narrow = ((high - low) / close).rolling(20).mean()
+    ts_mean = close.rolling(60).mean()
+    ts_std = close.rolling(60).std(ddof=0)
     llr = (close - ts_mean) / ts_std.replace(0, np.nan)
     # Composite A: corr*0.40 + narrow*0.30 + llr*0.30
     comp_a = (

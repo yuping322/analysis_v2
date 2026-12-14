@@ -45,9 +45,8 @@ class ContinuousCashAllocator(CashAllocator):
 
     def exposure(self, regime_signal: float, **ctx: object) -> float:
         r = float(regime_signal)
-        # Below min_cash_ratio (bear case), clamp to min_cash_ratio only when
-        # regime is below the floor; this is identical to max().
-        return max(self.min_cash_ratio, r)
+        max_exposure = max(0.0, 1.0 - float(self.min_cash_ratio))
+        return max(0.0, min(max_exposure, r))
 
 
 @dataclass

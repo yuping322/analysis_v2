@@ -52,12 +52,12 @@ QUANTGPT_PEAK_V19 = StrategyMeta(
     display="QuantGPT V19 Peak (CSI1000)",
     group="quantgpt_migrated",
     weights={},
-    rebalance_days=1,
+    rebalance_days=20,
     min_factors_required=1,
     standardize="rank_pct",
     directional_weights={
         "money_flow_20": 0.28,
-        "atr_6": 0.20,
+        "atr_6": -0.20,  # low-volatility preference (atr_6_inv)
         "meta_value": 0.15,
         "vroc": 0.15,
         "computed_davol": 0.13,

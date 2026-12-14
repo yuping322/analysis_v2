@@ -252,7 +252,8 @@ class _ETFTimingGatedBase(BaseStrategy):
                 if val <= self.gate_threshold_z:
                     picks = []
             except Exception as e:
-                logger.warning("gate %s failed at %s: %s", self.gate_name, date_str, e)
+                logger.warning("gate %s failed at %s (fail-safe to cash): %s", self.gate_name, date_str, e)
+                picks = []
 
         signals = pd.Series(0, index=pd.Index(symbols), dtype=int)
         for sym in picks:

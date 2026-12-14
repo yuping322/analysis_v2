@@ -28,14 +28,16 @@ from .base import DEFAULT_COUNT, FactorBase, FactorRegistry
 
 
 def compute_etf_vol_rank(close: pd.DataFrame, window: int = 20) -> pd.DataFrame:
-    """ETF volatility rank: lower vol = higher rank."""
+    """ETF volatility rank: lower vol = higher rank (preserve NaNs before ranking)."""
     log_ret = np.log(close / close.shift(1))
-    vol = log_ret.rolling(window).std().fillna(0) * np.sqrt(250)
-    return vol.rank(axis=1, pct=True, ascending=False).fillna(0.5)
+    vol = log_ret.rolling(window).std() * np.sqrt(250)
+    return vol.rank(axis=1, pct=True, ascending=False)
 
 
-def compute_etf_trend_r2(close: pd.DataFrame, window: int = 20) -> pd.DataFrame:
-    """ETF trend-R²: linear fit strength = higher rank."""
+def compute_etf_trend_r2(
+    close: pd.DataFrame, window: int = 20, signed: bool = True
+) -> pd.DataFrame:
+    """ETF trend-R²: positive-slope trend strength (signed=True prevents rewarding downtrends)."""
     n = len(close)
     x_idx = np.arange(n, dtype=float)
     result = close.copy() * np.nan
@@ -44,16 +46,24 @@ def compute_etf_trend_r2(close: pd.DataFrame, window: int = 20) -> pd.DataFrame:
         ci = result.columns.get_loc(col)
         for i in range(window, n):
             y = vals[i - window : i]
-            mask = np.isfinite(y)
+            mask = np.isfinite(y) & (y > 0)
             if mask.sum() < 5:
                 continue
-            yc = y[mask] - y[mask].mean()
+            ly = np.log(y[mask])
+            yc = ly - ly.mean()
             xc = x_idx[i - window : i][mask] - x_idx[i - window : i][mask].mean()
-            denom = np.sum(xc**2) * np.sum(yc**2)
+            xc2 = np.sum(xc**2)
+            denom = xc2 * np.sum(yc**2)
             if denom < 1e-12:
                 continue
-            result.iloc[i, ci] = (np.sum(xc * yc) ** 2) / denom
-    return result.fillna(0).rank(axis=1, pct=True).fillna(0.5)
+            cov_xy = np.sum(xc * yc)
+            r2 = (cov_xy ** 2) / denom
+            if signed:
+                slope = cov_xy / xc2
+                result.iloc[i, ci] = r2 if slope > 0 else 0.0
+            else:
+                result.iloc[i, ci] = r2
+    return result.rank(axis=1, pct=True)
 
 
 def compute_etf_composite(close: pd.DataFrame, vol_weight: float = 0.5) -> pd.DataFrame:

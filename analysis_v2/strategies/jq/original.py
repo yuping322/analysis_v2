@@ -980,11 +980,22 @@ JQ_WEIGHT_STRATEGIES: dict[str, StrategyMeta] = {
 # P0 declarative shell: convert weights → directional_weights for all JQ entries
 # ═════════════════════════════════════════════════════════════════════════
 
+def _infer_jq_rebalance_days(meta: StrategyMeta) -> int:
+    desc_l = (meta.description or "").lower()
+    if "reb=weekly" in desc_l or "reb=5d" in desc_l:
+        return 5
+    if "reb=biweekly" in desc_l or "reb=10d" in desc_l:
+        return 10
+    if "reb=monthly" in desc_l or "monthly" in desc_l:
+        return 20
+    return 20
+
+
 for _name, _meta in JQ_WEIGHT_STRATEGIES.items():
     if _meta.weights and not _meta.directional_weights:
         object.__setattr__(_meta, "directional_weights", dict(_meta.weights))
         object.__setattr__(_meta, "weights", {})
-        object.__setattr__(_meta, "rebalance_days", 1)
+        object.__setattr__(_meta, "rebalance_days", _infer_jq_rebalance_days(_meta))
         object.__setattr__(_meta, "min_factors_required", 1)
         object.__setattr__(_meta, "standardize", "rank_pct")
 
@@ -1004,7 +1015,7 @@ def get_jq_weights(name: str) -> dict[str, float]:
     meta = JQ_STRATEGIES.get(name)
     if meta is None:
         raise KeyError(f"Unknown JQ strategy: {name}")
-    return dict(meta.weights)
+    return dict(meta.directional_weights or meta.weights)
 
 
 def get_jq_strategies_by_pool(pool_suffix: str) -> dict[str, StrategyMeta]:

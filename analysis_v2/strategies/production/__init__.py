@@ -19,13 +19,32 @@ from analysis_v2.strategies.production.weights import (
 PRODUCTION_STRATEGIES: dict[str, StrategyMeta] = {}
 
 
+def _infer_rebalance_days(holding_periods: list[str] | tuple[str, ...] | None, description: str = "") -> int:
+    """Infer default rebalance period from holding_periods/description instead of hardcoding 1d."""
+    desc_l = (description or "").lower()
+    if "40d" in desc_l or "低频" in desc_l:
+        return 40
+    if "monthly" in desc_l or "月" in desc_l:
+        return 20
+    if holding_periods:
+        for hp in holding_periods:
+            h = str(hp).lower().strip()
+            if h.endswith("d") and h[:-1].isdigit():
+                return max(5, int(h[:-1]))
+            if h == "monthly":
+                return 20
+            if h == "weekly":
+                return 5
+    return 20
+
+
 def _make_meta(entry: ProductionEntry) -> StrategyMeta:
     return StrategyMeta(
         name=entry.name,
         display=entry.display,
         group=entry.group,
         weights={},
-        rebalance_days=1,
+        rebalance_days=_infer_rebalance_days(entry.holding_periods, entry.description),
         min_factors_required=1,
         standardize="rank_pct",
         directional_weights=dict(entry.weights) if entry.weights else {},
@@ -47,7 +66,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         display="IC加权融合 (8因子, 因果IC权重)",
         group="fusion",
         weights={},
-        rebalance_days=1,
+        rebalance_days=10,
         min_factors_required=1,
         standardize="rank_pct",
         weight_compose=WeightComposeSpec.parse("ic_weighted"),
@@ -82,7 +101,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         display="IR加权融合 (8因子, 稳定性优先)",
         group="fusion",
         weights={},
-        rebalance_days=1,
+        rebalance_days=10,
         min_factors_required=1,
         standardize="rank_pct",
         weight_compose=WeightComposeSpec.parse("ir_weighted"),
@@ -117,7 +136,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         display="风险平价融合 (低相关因子等风险贡献)",
         group="fusion",
         weights={},
-        rebalance_days=1,
+        rebalance_days=10,
         min_factors_required=1,
         standardize="rank_pct",
         weight_compose=WeightComposeSpec.parse("risk_parity"),
@@ -146,7 +165,7 @@ _FUSION_STRATEGIES: dict[str, StrategyMeta] = {
         display="滚动IC加权 (60d动态适应)",
         group="fusion",
         weights={},
-        rebalance_days=1,
+        rebalance_days=10,
         min_factors_required=1,
         standardize="rank_pct",
         weight_compose=WeightComposeSpec.parse("rolling_ic:60d"),
