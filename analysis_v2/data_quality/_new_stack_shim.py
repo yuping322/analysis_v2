@@ -7,27 +7,17 @@
 start_date=..., end_date=...)` 这类**按方法名区分表**的接口。
 
 新栈 Source 的接口形状不同——`fetch(table, start, end, symbols)`，**表名是
-参数**，一个方法覆盖全部表。旧栈 adapter 于 2026-08-12 全部退役后，
-`sources.py::_discover_adapters()`（扫 `data/*_adapter.py`）就再也发现不到
-akshare/tushare，交叉对拍只剩 1 个源（newsnow，还不是行情源），功能实际失效。
-
-两种接线方式：改写全部 QA 调用点去适配 `fetch()`，或者加一层薄适配把新栈
-包成旧形状。选后者——QA 侧有 5 个模块、十几处调用点，`ComparisonConfig`
-的 `method` 字段还被当成注册键用（`compare_sources_cli` 的 `ALL_CONFIGS`、
-`source_registry._METHOD_QA_PREFERRED`），改写面远大于这一层的成本，而
-对拍逻辑本身跟取数接口无关。
+参数**，一个方法覆盖全部表。
 
 ## 方法名 → 表名怎么来的
 
-不是这里手写映射表，而是复用 `schemas` 契约层已有的
-`CacheTable.provider_method`——"这张表由哪个数据源方法产出"本来就声明在那里
-（`schemas/contracts/*.py`），这里只是把它反过来查。所以新增一张表时这一层
-不需要跟着改。
+复用 `schemas` 契约层已有的 `CacheTable.provider_method`，按表名排序稳定派生。
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 import pandas as pd
@@ -39,25 +29,33 @@ logger = logging.getLogger(__name__)
 
 
 def _method_to_table() -> dict[str, str]:
-    """`provider_method` → 表名。由 schemas 契约层派生，不手写。"""
+    """`provider_method` → 表名。由 schemas 契约层按表名排序稳定派生，不手写。"""
     from analysis_v2.schemas import TABLES
 
     out: dict[str, str] = {}
-    for name, table in TABLES.list_all().items():
+    for name, table in sorted(TABLES.list_all().items()):
         if table.provider_method:
-            # 同一个方法名对应多张表时保留第一个（按表名排序稳定）——QA 对拍
-            # 只关心"这个方法能不能取到数"，不做多表聚合。
             out.setdefault(table.provider_method, name)
     return out
 
 
-class _SourceAdapter:
-    """把一个新栈 Source 包成"有一堆 get_xxx 方法"的对象。
+def _infer_start_date(end_date: str | None, count: int) -> str:
+    """根据 end_date 和 count 推算一个足够覆盖 count 个交易日的起始日期。"""
+    if end_date:
+        try:
+            end_dt = datetime.strptime(end_date[:10], "%Y-%m-%d").replace(
+                tzinfo=timezone.utc
+            )
+        except ValueError:
+            end_dt = datetime.now(timezone.utc)
+    else:
+        end_dt = datetime.now(timezone.utc)
+    lookback_days = max(int(count) * 3, 14)
+    return (end_dt - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
 
-    只实现 QA 路径实际用到的形状：`is_available()` + 按 `provider_method`
-    动态生成的取数方法。不是通用适配器，也不打算长成一个——新栈的正式接口
-    是 `fetch(table, ...)`，这里只服务于 data_quality 的历史调用形状。
-    """
+
+class _SourceAdapter:
+    """把一个新栈 Source 包成"有一堆 get_xxx 方法"的对象。"""
 
     def __init__(self, name: str, source: Any) -> None:
         self.name = name
@@ -69,7 +67,7 @@ class _SourceAdapter:
             return True
         try:
             probe()
-        except Exception as e:  # 探针失败即视为不可用，原因记日志
+        except Exception as e:
             logger.debug("%s unavailable: %s", self.name, e)
             return False
         return True
@@ -79,9 +77,6 @@ class _SourceAdapter:
             raise AttributeError(method)
         table = _method_to_table().get(method)
         if table is None:
-            # 抛 NotImplementedError 而不是 AttributeError：`fetch_from_sources`
-            # 把前者记成 "Not implemented"（该源不支持这张表，正常情况），把
-            # 后者当成内部错误。语义上这里确实是前者。
             msg = f"{self.name}: 没有表声明 provider_method={method!r}"
             raise NotImplementedError(msg)
 
@@ -90,27 +85,27 @@ class _SourceAdapter:
             *,
             start_date: str | None = None,
             end_date: str | None = None,
+            count: int | None = None,
             adjust: str | None = None,
             **_ignored: Any,
         ) -> pd.DataFrame:
-            # `count=` 是旧 adapter 的"取最近 N 条"参数，新栈只按日期区间取数。
-            # 静默吃掉（**_ignored）而不是报错：QA 调用点普遍同时传 start/end
-            # 和 count，日期区间已经足够定位数据，多传的 count 不影响正确性。
+            effective_start = start_date
+            if effective_start is None and count is not None and count > 0:
+                effective_start = _infer_start_date(end_date, count)
             symbols = [symbol] if symbol else None
-            df = self._source.fetch(table, start_date, end_date, symbols, adjust)
-            return df if df is not None else pd.DataFrame()
+            df = self._source.fetch(table, effective_start, end_date, symbols, adjust)
+            if df is None:
+                return pd.DataFrame()
+            if count is not None and count > 0 and len(df) > count:
+                return df.tail(count)
+            return df
 
         _call.__name__ = method
         return _call
 
 
 def build_new_stack_sources() -> dict[str, Callable[[], Any]]:
-    """新栈可用源的构造器表：`{源名: () -> _SourceAdapter}`。
-
-    构造器是惰性的（返回 lambda 而不是实例）——与 `sources.py` 里旧栈
-    `_list_available_adapters()` 的约定一致，且 TushareSource 构造时会读
-    token，不该在"列出可用源"这一步就触发。
-    """
+    """新栈可用源的构造器表：`{源名: () -> _SourceAdapter}`。"""
     from analysis_v2.data.sources.akshare import (
         AKShareSinaSource,
     )

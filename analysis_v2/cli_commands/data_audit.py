@@ -1,22 +1,16 @@
 """`analysis-v2 data audit` — unified data audit + autofix CLI.
 
 Replaces 25+ debug scripts with a single command. Argparse/打印/退出码 only —
-所有检查/修复/报告逻辑都在 `analysis_v2.data_quality.audit`。
-
-Usage::
-
-    analysis-v2 data audit                              # audit all (dry-run)
-    analysis-v2 data audit --tables stock_daily         # one table
-    analysis-v2 data audit --tables stock_daily --fix   # audit + autofix
-    analysis-v2 data audit --output report.md
+所有检查/修复/报告生成逻辑都在 `analysis_v2.data_quality.audit`。
 """
 
 from __future__ import annotations
 
-import argparse
+import json
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from analysis_v2.core.config import TEMP_AUDIT_DIR
 from analysis_v2.data_quality.audit import (
@@ -28,9 +22,12 @@ from analysis_v2.data_quality.audit import (
 )
 from analysis_v2.schemas import TABLES
 
+if TYPE_CHECKING:
+    import argparse
+
 
 def _cmd_data_audit(args: argparse.Namespace) -> int:
-    today = datetime.now()
+    today = datetime.now(timezone.utc)
     today_str = today.strftime("%Y-%m-%d")
     tables_val = getattr(args, "tables", None) or ""
     if tables_val.strip():
@@ -43,6 +40,7 @@ def _cmd_data_audit(args: argparse.Namespace) -> int:
         table_names = sorted(TABLES.list_all().keys())
     do_fix = bool(getattr(args, "fix", False))
     dry_run = bool(getattr(args, "dry_run", False))
+    as_json = bool(getattr(args, "json", False))
     sample_limit = getattr(args, "sample_limit", DEFAULT_SAMPLE_LIMIT)
     if not table_names:
         print("Error: no tables", file=sys.stderr)
@@ -60,33 +58,8 @@ def _cmd_data_audit(args: argparse.Namespace) -> int:
     total_issues = sum(len(a.issues) for a in audits)
     total_fixed = sum(sum(1 for i in a.issues if i.fix_applied) for a in audits)
 
-    print(
-        f"\nAudit complete: {len(audits)} tables, {total_issues} issues, {total_fixed} fixes"
-    )
-    print(f"\n  {'TABLE':<30s} {'STATUS':<10s} {'ISSUES':>7s} {'FIXED':>7s}")
-    print(f"  {'-' * 30} {'-' * 10} {'-' * 7} {'-' * 7}")
-    for a in audits:
-        ni = len(a.issues)
-        nf = sum(1 for i in a.issues if i.fix_applied)
-        st = a.status if not a.skipped else f"SKIP({a.skip_reason})"
-        print(f"  {a.table:<30s} {st:<10s} {ni:>7d} {nf:>7d}")
-
-    if not getattr(args, "quiet", False):
-        for a in audits:
-            if a.skipped or not a.issues:
-                continue
-            print(f"\n  {a.table}:")
-            for i in a.issues[:5]:
-                m = "+" if i.fix_applied else ("!" if i.fixable else "·")
-                print(f"    {m} [{i.check}/{i.severity}] {i.partition}: {i.detail}")
-            if len(a.issues) > 5:
-                print(f"    ... and {len(a.issues) - 5} more")
-
     output = getattr(args, "output", None)
-    if output:
-        out_path = Path(output)
-    else:
-        out_path = TEMP_AUDIT_DIR / f"audit_{today_str}.md"
+    out_path = Path(output) if output else (TEMP_AUDIT_DIR / f"audit_{today_str}.md")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     write_report(
         audits,
@@ -95,11 +68,57 @@ def _cmd_data_audit(args: argparse.Namespace) -> int:
         total_registered=len(TABLES.list_all()),
         did_fix=do_fix and not dry_run,
     )
-    print(f"\nReport: {out_path}")
-
     log_path = out_path.parent / "audit_log.jsonl"
     write_audit_log(audits, audit_log, log_path, dry_run=not do_fix or dry_run)
-    print(f"Log: {log_path}")
+
+    if as_json:
+        payload = {
+            "date": today_str,
+            "tables_scanned": len(audits),
+            "total_issues": total_issues,
+            "total_fixed": total_fixed,
+            "events": [
+                {
+                    "table": i.table,
+                    "partition": i.partition,
+                    "check": i.check,
+                    "severity": i.severity,
+                    "detail": i.detail,
+                    "fixable": i.fixable,
+                    "fix_applied": i.fix_applied,
+                }
+                for a in audits
+                for i in a.issues
+            ],
+            "report": str(out_path),
+            "log": str(log_path),
+        }
+        print(json.dumps(payload, ensure_ascii=False))
+    else:
+        print(
+            f"\nAudit complete: {len(audits)} tables, {total_issues} issues, {total_fixed} fixes"
+        )
+        print(f"\n  {'TABLE':<30s} {'STATUS':<10s} {'ISSUES':>7s} {'FIXED':>7s}")
+        print(f"  {'-' * 30} {'-' * 10} {'-' * 7} {'-' * 7}")
+        for a in audits:
+            ni = len(a.issues)
+            nf = sum(1 for i in a.issues if i.fix_applied)
+            st = a.status if not a.skipped else f"SKIP({a.skip_reason})"
+            print(f"  {a.table:<30s} {st:<10s} {ni:>7d} {nf:>7d}")
+
+        if not getattr(args, "quiet", False):
+            for a in audits:
+                if a.skipped or not a.issues:
+                    continue
+                print(f"\n  {a.table}:")
+                for i in a.issues[:5]:
+                    m = "+" if i.fix_applied else ("!" if i.fixable else "·")
+                    print(f"    {m} [{i.check}/{i.severity}] {i.partition}: {i.detail}")
+                if len(a.issues) > 5:
+                    print(f"    ... and {len(a.issues) - 5} more")
+
+        print(f"\nReport: {out_path}")
+        print(f"Log: {log_path}")
 
     unresolved = sum(
         1 for a in audits for i in a.issues if i.fixable and not i.fix_applied
@@ -111,8 +130,6 @@ def _cmd_data_audit(args: argparse.Namespace) -> int:
 
 def _cmd_audit_weekly(args: argparse.Namespace) -> int:
     """生成 weekly gap report：聚合最近 7 天 sync manifest + audit_log。"""
-    import json
-
     result = build_weekly_gap_report()
 
     out_path = (
@@ -122,9 +139,8 @@ def _cmd_audit_weekly(args: argparse.Namespace) -> int:
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text("\n".join(result.lines), encoding="utf-8")
-    print(f"Weekly gap report: {out_path}")
-
     if getattr(args, "json", False):
+        print(f"Weekly gap report: {out_path}", file=sys.stderr)
         print(
             json.dumps(
                 {
@@ -139,6 +155,8 @@ def _cmd_audit_weekly(args: argparse.Namespace) -> int:
                 indent=2,
             )
         )
+    else:
+        print(f"Weekly gap report: {out_path}")
 
     return 0 if not result.has_gap else 2
 
@@ -167,6 +185,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         help=f"每表采样分区数（默认{DEFAULT_SAMPLE_LIMIT}）",
     )
     p.add_argument("--quiet", action="store_true", help="只输出汇总")
+    p.add_argument("--json", action="store_true", help="以 JSON 格式输出审计事件")
     p.set_defaults(handler=_cmd_data_audit)
 
     # weekly 作为 audit 的子命令

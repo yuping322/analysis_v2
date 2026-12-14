@@ -1,15 +1,4 @@
-"""Adapter 方法实现质量审计 — 静态分析，零网络、零导入，可重复跑。
-
-回答三个问题（`list-providers` 只回答"声明了哪些方法"，本模块回答"是否真实实现"）：
-1. 每个 adapter 的每个 get_* 方法：真实实现 / raise NotImplementedError / 静默空壳（return 空 DF/None）
-2. 哪些方法只有单一数据源真实实现（该源一挂，此功能就断）
-3. adapter 代码 与 对应 `*-field-mapping.md` 契约文档 是否漂移（互相有我没你）
-
-用法:
-    python -m analysis_v2.data_quality.adapter_audit
-    python -m analysis_v2.data_quality.adapter_audit --sources baostock,efinance,newsnow
-    python -m analysis_v2.data_quality.adapter_audit --sources baostock,efinance,newsnow --json
-"""
+"""Adapter 方法实现质量审计 — 静态分析，零网络、零导入，可重复跑。"""
 
 from __future__ import annotations
 
@@ -46,9 +35,22 @@ def _is_empty_return_value(value: ast.expr | None) -> bool:
     return False
 
 
+def _non_docstring_body(fn: ast.FunctionDef) -> list[ast.stmt]:
+    body = list(fn.body)
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]
+    return body
+
+
 def classify_method(fn: ast.FunctionDef) -> Kind:
     """对单个 get_* 方法体做启发式分类。"""
-    if any(_is_notimpl_raise(n) for n in ast.walk(fn)):
+    stmts = _non_docstring_body(fn)
+    if stmts and all(_is_notimpl_raise(s) for s in stmts):
         return "notimpl"
 
     returns = [n for n in ast.walk(fn) if isinstance(n, ast.Return)]
@@ -70,8 +72,12 @@ def classify_adapter(source: str) -> dict[str, Kind]:
         return {}
     tree = ast.parse(path.read_text(encoding="utf-8"))
     result: dict[str, Kind] = {}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef) and node.name.startswith("get_"):
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            for item in node.body:
+                if isinstance(item, ast.FunctionDef) and item.name.startswith("get_"):
+                    result[item.name] = classify_method(item)
+        elif isinstance(node, ast.FunctionDef) and node.name.startswith("get_"):
             result[node.name] = classify_method(node)
     return result
 
@@ -189,6 +195,12 @@ def to_json_result(sources: list[str]) -> dict:
     }
 
 
+def _stem_to_source(stem: str) -> str:
+    if stem.endswith("_data_adapter"):
+        return stem.removesuffix("_data_adapter")
+    return stem.removesuffix("_adapter")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Adapter 方法实现质量审计")
     parser.add_argument(
@@ -204,7 +216,7 @@ def main() -> int:
         sources = [s.strip() for s in args.sources.split(",") if s.strip()]
     else:
         sources = sorted(
-            p.stem.removesuffix("_adapter") for p in DATA_DIR.glob("*_adapter.py")
+            {_stem_to_source(p.stem) for p in DATA_DIR.glob("*_adapter.py")}
         )
 
     if args.json:

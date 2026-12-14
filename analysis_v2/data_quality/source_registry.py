@@ -114,7 +114,7 @@ class SourceRegistry:
             exclude_hanging: True 时排除已知会挂起的源。
             exclude_missing_token: True 时排除需要 token 但未配置的源。
         """
-        preferred = self._METHOD_QA_PREFERRED.get(method, self.QA_SPOT_CHECK_SOURCES)
+        preferred = list(self._METHOD_QA_PREFERRED.get(method, self.QA_SPOT_CHECK_SOURCES))
 
         if available_only:
             from .sources import available_sources
@@ -181,7 +181,7 @@ class SourceRegistry:
             meta = self.get_meta(s)
             if meta.is_hanging:
                 warnings.append(f"{s} is known to hang in headless environments")
-            if meta.token_env and not os.environ.get(meta.token_env):
+            if meta.token_env and not (os.environ.get(meta.token_env) or "").strip():
                 warnings.append(f"{s} requires {meta.token_env} but it is not set")
         return warnings
 
@@ -190,7 +190,7 @@ class SourceRegistry:
         meta = self.get_meta(name)
         if meta.token_env is None:
             return False
-        return not bool(os.environ.get(meta.token_env))
+        return not bool((os.environ.get(meta.token_env) or "").strip())
 
 
 # 模块级单例

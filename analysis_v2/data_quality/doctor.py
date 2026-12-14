@@ -1,28 +1,9 @@
 """数据层健康总览：聚合 schema / 字段契约 / 新鲜度 3 项独立体检 → 单条裁决。
 
-被 `analysis_v2.cli_commands.data_doctor` 消费（CLI 只做 argparse/打印/退出码）。
-
-设计目的：
-  - 给调度器（launchd / cron / GitHub Action）一个**单命令、单输出、单退出码**
-    的数据层健康裁决。
-
 退出码契约（与 `quality_gate.severity` 对齐）：
   - 0 = HEALTHY    (无 critical、无 warning)
   - 1 = DEGRADED   (有 warning 但无 critical)
   - 2 = UNHEALTHY  (有 critical)
-
-JSON 输出 schema（agent 编排直接消费）：
-    {
-      "verdict": "HEALTHY|DEGRADED|UNHEALTHY",
-      "exit_code": 0|1|2,
-      "timestamp": "ISO8601",
-      "checks": {
-        "schema": {"critical": N, "warning": N, "issue_tables": [...]},
-        "fields": {"critical": N, "warning": N, "info": N,
-                   "schema_columns": N, "tables_scanned": N},
-        "freshness": {"stale_tables": [...]}
-      }
-    }
 """
 
 from __future__ import annotations
@@ -68,7 +49,7 @@ class DoctorReport:
     fields_check: CheckResult
     freshness_check: CheckResult
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "verdict": self.verdict,
             "exit_code": self.exit_code,
@@ -81,8 +62,8 @@ class DoctorReport:
         }
 
     @staticmethod
-    def _check_dict(c: CheckResult) -> dict:
-        d = {
+    def _check_dict(c: CheckResult) -> dict[str, Any]:
+        d: dict[str, Any] = {
             "critical": c.critical,
             "warning": c.warning,
             "info": c.info,
@@ -97,47 +78,67 @@ class DoctorReport:
 
 
 def _run_subcmd(*args: str, timeout: int = 300) -> tuple[int, str, str]:
-    """调 `analysis-v2 <args...>`，返回 (rc, stdout, stderr)。"""
-    proc = subprocess.run(
-        [sys.executable, "-m", "uv", "run", "analysis-v2", *args],
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+    """调 `python -m analysis_v2.cli <args...>`，返回 (rc, stdout, stderr)。"""
+    try:
+        proc = subprocess.run(  # noqa: S603
+            [sys.executable, "-m", "analysis_v2.cli", *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        return 124, "", f"timeout after {timeout}s: {exc}"
+    except OSError as exc:
+        return 127, "", f"subprocess error: {exc}"
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def _check_schema() -> CheckResult:
-    """`data audit --json`：扫所有表 partition。
+def _parse_error_result(rc: int, out: str, err: str) -> CheckResult:
+    """子命令执行失败或输出非 JSON 时必须报 critical，绝不静默返回 HEALTHY。"""
+    return CheckResult(
+        critical=1,
+        extra={
+            "parse_error": True,
+            "exit_code": rc,
+            "stdout_tail": out[-200:],
+            "stderr_tail": err[-200:],
+        },
+    )
 
-    data audit 的 JSON schema 是事件流（不聚合计数），这里只把"严重级分布 +
-    受影响表"读出来。
-    """
-    rc, out, _ = _run_subcmd("data", "audit", "--json", "--quiet")
-    # data audit 在 critical 时 exit 1；这里不区分
+
+def _check_schema() -> CheckResult:
+    """`data audit --json --quiet`：扫所有表 partition。"""
+    rc, out, err = _run_subcmd("data", "audit", "--json", "--quiet")
     try:
         data = json.loads(out)
     except json.JSONDecodeError:
-        return CheckResult(extra={"parse_error": True, "stdout_tail": out[-200:]})
+        return _parse_error_result(rc, out, err)
+    if not isinstance(data, dict):
+        return _parse_error_result(rc, out, err)
 
-    # data audit 的 events 高密度，可能有几千条；只统计按 severity / table
     issue_tables: dict[str, set[str]] = {"critical": set(), "warning": set()}
     critical = 0
     warning = 0
+    info = 0
     for evt in data.get("events", []):
-        sev = evt.get("severity", "")
+        sev = str(evt.get("severity", "")).lower()
         tbl = evt.get("table", "")
-        if sev == "critical":
+        if sev in {"critical", "high"}:
             critical += 1
-            issue_tables["critical"].add(tbl)
-        elif sev == "warning":
+            if tbl:
+                issue_tables["critical"].add(tbl)
+        elif sev in {"warning", "medium"}:
             warning += 1
-            issue_tables["warning"].add(tbl)
+            if tbl:
+                issue_tables["warning"].add(tbl)
+        else:
+            info += 1
 
     return CheckResult(
         critical=critical,
         warning=warning,
+        info=info,
         extra={
             "issue_tables": {
                 "critical": sorted(issue_tables["critical"]),
@@ -151,19 +152,22 @@ def _check_schema() -> CheckResult:
 
 def _check_fields() -> CheckResult:
     """`data field audit --json`：schema ↔ alias 覆盖率。"""
-    rc, out, _ = _run_subcmd("data", "field", "audit", "--json")
+    rc, out, err = _run_subcmd("data", "field", "audit", "--json")
     try:
         data = json.loads(out)
     except json.JSONDecodeError:
-        return CheckResult(extra={"parse_error": True})
+        return _parse_error_result(rc, out, err)
+    if not isinstance(data, dict):
+        return _parse_error_result(rc, out, err)
+    critical = int(data.get("critical_count") or 0)
+    warning = int(data.get("warning_count") or 0)
+    findings = data.get("findings")
+    findings_len = len(findings) if isinstance(findings, list) else 0
+    info = max(0, findings_len - critical - warning)
     return CheckResult(
-        critical=data.get("critical_count", 0),
-        warning=data.get("warning_count", 0),
-        info=(
-            len(data.get("findings", []))
-            - data.get("critical_count", 0)
-            - data.get("warning_count", 0)
-        ),
+        critical=critical,
+        warning=warning,
+        info=info,
         extra={
             "audit_exit_code": rc,
             "tables_scanned": data.get("tables_scanned", 0),
@@ -173,41 +177,61 @@ def _check_fields() -> CheckResult:
 
 
 def _check_freshness(max_lag_hours: int = 48) -> CheckResult:
-    """`data freshness --json`：返回 stale 表列表。
-
-    freshness JSON 的 schema 视实现而定 — 兜底取所有 TableSummary 字段。
-    """
-    rc, out, _ = _run_subcmd(
+    """`data freshness --json`：返回 stale 表列表。"""
+    rc, out, err = _run_subcmd(
         "data", "freshness", "--json", "--max-lag-hours", str(max_lag_hours)
     )
     try:
         data = json.loads(out)
     except json.JSONDecodeError:
-        return CheckResult(extra={"parse_error": True})
-    # 兼容多种 schema: 取 stale / lagging / ok 三种容器
-    stale_tables: list[str] = []
+        return _parse_error_result(rc, out, err)
+    if not isinstance(data, dict):
+        return _parse_error_result(rc, out, err)
+
+    stale_tables: set[str] = set()
+    no_data_count = 0
     if isinstance(data, dict):
-        for key in ("stale_tables", "lagging_tables"):
-            if key in data and isinstance(data[key], list):
-                stale_tables.extend(data[key])
+        if isinstance(data.get("no_data"), list):
+            no_data_count = len(data["no_data"])
+        for key in ("stale", "stale_tables", "lagging_tables"):
+            val = data.get(key)
+            if isinstance(val, list):
+                for entry in val:
+                    if isinstance(entry, dict):
+                        name = entry.get("table") or entry.get("name", "")
+                        if name:
+                            stale_tables.add(str(name))
+                    elif entry:
+                        stale_tables.add(str(entry))
         if "tables" in data and isinstance(data["tables"], list):
             for t in data["tables"]:
                 if not isinstance(t, dict):
                     continue
                 name = t.get("table") or t.get("name", "")
                 status = str(t.get("status", "")).lower()
-                hours_behind = t.get("hours_behind") or t.get("lag_hours")
-                if "stale" in status or (
-                    hours_behind is not None and hours_behind > max_lag_hours
+                hours_behind = (
+                    t["hours_behind"]
+                    if t.get("hours_behind") is not None
+                    else t.get("lag_hours")
+                )
+                if name and (
+                    "stale" in status
+                    or (hours_behind is not None and hours_behind > max_lag_hours)
                 ):
-                    if name:
-                        stale_tables.append(name)
+                    stale_tables.add(str(name))
+
+    sorted_stale = sorted(stale_tables)
+    warning_count = len(sorted_stale)
+    if rc != 0 and warning_count == 0:
+        warning_count = 1
     return CheckResult(
-        critical=0,  # staleness 是 warning 不是 critical（数据能继续使用）
-        warning=len(stale_tables),
+        critical=0,
+        warning=warning_count,
+        info=no_data_count,
         extra={
             "freshness_exit_code": rc,
-            "stale_tables": sorted(set(stale_tables)),
+            "stale_tables": sorted_stale,
+            "no_data_count": no_data_count,
             "max_lag_hours": max_lag_hours,
         },
     )
@@ -219,7 +243,11 @@ def _check_freshness(max_lag_hours: int = 48) -> CheckResult:
 
 
 def _decide(report: DoctorReport) -> tuple[str, int]:
-    if report.schema_check.is_critical or report.fields_check.is_critical:
+    if (
+        report.schema_check.is_critical
+        or report.fields_check.is_critical
+        or report.freshness_check.is_critical
+    ):
         return _VERDICT_UNHEALTHY, 2
     if (
         report.schema_check.is_warning

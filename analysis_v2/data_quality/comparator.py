@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
 
-from .sources import FetchResult
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from .sources import FetchResult
 
 # ---------------------------------------------------------------------------
 # Comparison configuration
@@ -31,6 +33,8 @@ class FieldRule:
         if np.isnan(a) and np.isnan(b):
             return True
         if np.isnan(a) or np.isnan(b):
+            return False
+        if not (np.isfinite(a) and np.isfinite(b)):
             return False
         diff = abs(a - b)
         if diff <= self.abs_tol:
@@ -69,26 +73,17 @@ class ComparisonSummary:
 
     @property
     def comparable(self) -> bool:
-        """这次比对是否真的比了东西。
-
-        2026-08-13 修：此前只剩 1 个源出数时，`compare_sources` 直接返回一个
-        `total_checks == 0` 的空 summary，而 `pass_rate` 把 0 检查项当成
-        `1.0`、`failed_checks` 也是 0——CLI 于是打印"通过率 100.00% (0/0)"
-        和"✓ 所有数据完全一致"。**一次比对都没做，却报告全部一致**，这正是
-        交叉对拍最不该有的失效方式（另一个源挂了反而看起来更"健康"）。
-        调用方必须先看这个字段再解读 `pass_rate`。
-        """
+        """这次比对是否真的比了东西。"""
         return self.not_comparable_reason is None
 
     @property
     def pass_rate(self) -> float:
         if not self.comparable:
             return float("nan")
-        if self.total_checks == 0:
-            return 1.0
-        if self.total_checks == self.missing_data_count:
-            return 1.0
-        return self.passed_checks / (self.total_checks - self.missing_data_count)
+        valid_checks = self.total_checks - self.missing_data_count
+        if valid_checks <= 0:
+            return float("nan")
+        return self.passed_checks / valid_checks
 
 
 class ComparisonConfig:
@@ -304,24 +299,44 @@ def compare_field(
         if np.isnan(a) and np.isnan(b):
             return 0.0, 0.0, True
         if np.isnan(a) or np.isnan(b):
-            return abs(a - b), 1.0, False
+            return float("nan"), 1.0, False
+        if not (np.isfinite(a) and np.isfinite(b)):
+            return float("inf"), 1.0, False
         abs_diff = abs(a - b)
         max_abs = max(abs(a), abs(b), 1e-12)
         rel_diff = abs_diff / max_abs
         within = rule.within(a, b)
-        return abs_diff, rel_diff, within
     except Exception:
         return float("nan"), 1.0, False
+    else:
+        return abs_diff, rel_diff, within
 
 
 def _find_date_col(df: pd.DataFrame) -> str | None:
-    for col in ["date", "日期", "trade_date", "交易日"]:
+    """Locate the date column name without mutating *df* in place."""
+    for col in ("date", "日期", "trade_date", "交易日", "report_date"):
         if col in df.columns:
             return col
     if isinstance(df.index, pd.DatetimeIndex):
-        df.reset_index(inplace=True)
-        return "date" if "date" in df.columns else df.index.name or "index"
+        return df.index.name or "index"
     return None
+
+
+def _normalize_date_series(series: pd.Series) -> pd.Series:
+    """Normalize a date column to YYYY-MM-DD strings for cross-source merge."""
+    parsed = pd.to_datetime(series, errors="coerce")
+    formatted = parsed.dt.strftime("%Y-%m-%d")
+    return formatted.where(parsed.notna(), series.astype(str))
+
+
+def _ensure_date_col_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, str | None]:
+    """Return a copy with DatetimeIndex reset if needed, plus its date column name."""
+    if isinstance(df.index, pd.DatetimeIndex):
+        orig_name = df.index.name or "index"
+        out = df.reset_index()
+        col = _find_date_col(out) or orig_name
+        return out, col
+    return df, _find_date_col(df)
 
 
 def _to_float(v: Any) -> float:
@@ -359,27 +374,28 @@ def compare_sources(
     for i in range(len(source_names)):
         for j in range(i + 1, len(source_names)):
             sa, sb = source_names[i], source_names[j]
-            df_a, df_b = aligned[sa], aligned[sb]
-
-            date_col_a = _find_date_col(df_a)
-            date_col_b = _find_date_col(df_b)
+            df_a, date_col_a = _ensure_date_col_frame(aligned[sa])
+            df_b, date_col_b = _ensure_date_col_frame(aligned[sb])
             if date_col_a is None or date_col_b is None:
                 continue
 
-            merged = df_a.merge(
-                df_b,
-                on=date_col_a,
+            left = df_a.assign(_merge_date=_normalize_date_series(df_a[date_col_a]))
+            right = df_b.assign(_merge_date=_normalize_date_series(df_b[date_col_b]))
+            merged = left.merge(
+                right,
+                on="_merge_date",
                 suffixes=(f"_{sa}", f"_{sb}"),
                 how="outer",
-                indicator=True,
             )
 
             for _, row in merged.iterrows():
-                date_val = str(row[date_col_a]) if pd.notna(row[date_col_a]) else "?"
+                date_val = (
+                    str(row["_merge_date"]) if pd.notna(row["_merge_date"]) else "?"
+                )
 
-                for field, rule in config.fields.items():
-                    col_a = f"{field}_{sa}"
-                    col_b = f"{field}_{sb}"
+                for field_name, rule in config.fields.items():
+                    col_a = f"{field_name}_{sa}"
+                    col_b = f"{field_name}_{sb}"
                     if col_a not in merged.columns or col_b not in merged.columns:
                         continue
                     val_a = row.get(col_a, np.nan)
@@ -388,12 +404,12 @@ def compare_sources(
                         continue
 
                     f_a, f_b = _to_float(val_a), _to_float(val_b)
+                    both_unparseable = np.isnan(f_a) and np.isnan(f_b)
                     is_missing = np.isnan(f_a) != np.isnan(f_b)
-                    abs_diff, rel_diff, within = compare_field(
-                        f_a,
-                        f_b,
-                        rule,
-                    )
+                    if both_unparseable:
+                        abs_diff, rel_diff, within = float("nan"), 1.0, False
+                    else:
+                        abs_diff, rel_diff, within = compare_field(f_a, f_b, rule)
                     summary.total_checks += 1
                     if is_missing:
                         summary.missing_data_count += 1
@@ -406,8 +422,8 @@ def compare_sources(
                         Discrepancy(
                             symbol=symbol,
                             date=date_val,
-                            field=field,
-                            field_label=rule.label or field,
+                            field=field_name,
+                            field_label=rule.label or field_name,
                             source_a=sa,
                             source_b=sb,
                             value_a=f_a,

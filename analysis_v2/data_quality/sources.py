@@ -7,17 +7,18 @@ import logging
 import os
 import threading
 import time
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
 
-# 自动扫描 data 目录下的所有 *_adapter.py 文件
 def _discover_adapters() -> list[tuple[str, str]]:
     """自动发现所有数据源适配器。
 
@@ -26,14 +27,12 @@ def _discover_adapters() -> list[tuple[str, str]]:
     """
     discovered: list[tuple[str, str]] = []
 
-    # 尝试从 analysis_v2.data 包导入
     try:
         import analysis_v2.data
 
         data_path = Path(analysis_v2.data.__file__).parent
     except (ImportError, TypeError):
-        # 回退到当前文件位置
-        data_path = Path(__file__).parent.parent.parent / "data"
+        data_path = Path(__file__).resolve().parent.parent / "data"
 
     if not data_path.exists():
         logger.debug("data directory not found at %s", data_path)
@@ -43,66 +42,44 @@ def _discover_adapters() -> list[tuple[str, str]]:
         if not item.is_file() or not item.name.endswith("_adapter.py"):
             continue
 
-        module_name = item.stem  # e.g., "akshare_adapter"
-        source_name = module_name.replace("_adapter", "").replace(
-            "_data", ""
-        )  # e.g., "akshare"
-
-        # 跳过 mock 和非数据源适配器
-        if source_name == "mock" or source_name == "data":
+        module_name = item.stem
+        source_name = module_name.replace("_adapter", "").replace("_data", "")
+        if source_name in {"mock", "data"}:
             continue
 
-        # 直接从模块中扫描所有 *DataSource/*DataAdapter 类
         try:
             module = importlib.import_module(f"analysis_v2.data.{module_name}")
             for attr_name in dir(module):
-                if attr_name.endswith("DataSource") or attr_name.endswith(
-                    "DataAdapter"
-                ):
+                if attr_name.endswith(("DataSource", "DataAdapter")):
                     cls = getattr(module, attr_name)
                     if isinstance(cls, type) and not attr_name.startswith("_"):
-                        # 从类名推导 source_name
-                        # 例如: AKShareDataSource -> akshare
-                        #      JoinQuantDataSource -> joinquant
                         _source = attr_name.lower()
-                        # 移除后缀
-                        for suffix in ["datasource", "dataadapter"]:
+                        for suffix in ("datasource", "dataadapter"):
                             if _source.endswith(suffix):
                                 _source = _source[: -len(suffix)]
                                 break
-                        # 移除可能的 "_cli" 后缀
                         _source = _source.replace("_cli", "")
                         discovered.append((_source, attr_name))
-                        break  # 每个模块只取第一个 DataSource 类
-        except Exception:
-            pass
+                        break
+        except Exception as exc:
+            logger.debug("Failed to inspect adapter module %s: %s", module_name, exc)
 
     return discovered
 
 
 def _list_available_adapters() -> dict[str, Callable[[], Any]]:
-    """动态发现并注册所有数据源适配器。
-
-    两条来源合并：
-    - 新栈 `data/sources/`（akshare/tushare）——经 `_new_stack_shim` 包成旧
-      adapter 的方法形状。这是 2026-08-13 接线补回来的：旧栈 adapter 全部
-      退役后本函数只能发现 newsnow 一个源，多源交叉对拍（至少要 2 个独立源）
-      整体失效。
-    - 旧栈 `data/*_adapter.py`——只剩 `newsnow_adapter`（新闻聚合）。扫描逻辑
-      保留是因为它还真的发现得到东西；等 newsnow 也迁到新栈就可以整段删掉。
-    """
+    """动态发现并注册所有数据源适配器。"""
     registry: dict[str, Callable[[], Any]] = {}
 
     try:
         from ._new_stack_shim import build_new_stack_sources
 
         registry.update(build_new_stack_sources())
-    except Exception as e:  # 新栈不可用不该拖垮旧栈发现
+    except Exception as e:
         logger.debug("new-stack sources unavailable: %s", e)
 
     for source_name, class_name in _discover_adapters():
         try:
-            # 动态导入模块
             module = importlib.import_module(f"analysis_v2.data.{source_name}_adapter")
             cls = getattr(module, class_name)
             registry[source_name] = lambda c=cls: c()
@@ -113,51 +90,45 @@ def _list_available_adapters() -> dict[str, Callable[[], Any]]:
     return registry
 
 
-_ADAPTER_CACHE: dict[str, Callable[[], Any]] | None = None
+_ADAPTER_CACHE_LOCK = threading.Lock()
+_ADAPTER_CACHE_STATE: dict[str, dict[str, Callable[[], Any]] | None] = {"cache": None}
+
+
+def _get_adapter_cache() -> dict[str, Callable[[], Any]]:
+    cache = _ADAPTER_CACHE_STATE["cache"]
+    if cache is None:
+        with _ADAPTER_CACHE_LOCK:
+            cache = _ADAPTER_CACHE_STATE["cache"]
+            if cache is None:
+                cache = _list_available_adapters()
+                _ADAPTER_CACHE_STATE["cache"] = cache
+    return cache
 
 
 def available_sources() -> list[str]:
-    global _ADAPTER_CACHE
-    if _ADAPTER_CACHE is None:
-        _ADAPTER_CACHE = _list_available_adapters()
-    return sorted(_ADAPTER_CACHE.keys())
+    return sorted(_get_adapter_cache().keys())
 
 
 def get_token_env_var(source_name: str) -> str | None:
-    """获取数据源的 token 环境变量名。
-
-    约定俗成: ANALYSIS_<SOURCENAME_UPPER>_TOKEN
-    """
+    """获取数据源的 token 环境变量名。"""
     return f"ANALYSIS_{source_name.upper()}_TOKEN"
 
 
 def sources_requiring_token() -> set[str]:
-    """返回需要 token 的数据源集合（约定俗成的命名规范）。
-
-    这些数据源只有在配置了对应环境变量时才可用。
-    """
-    # 约定: 需要 token 的数据源，其环境变量名为 ANALYSIS_<NAME>_TOKEN
-    # 2026-08-12：lixinger/tickflow/joinquant/bigquant 的 adapter 已随旧栈
-    # 退役，从需要 token 的源清单里移除（否则会提示用户配置一个没有任何
-    # 代码消费的环境变量）。
-    _KNOWN_TOKEN_SOURCES = {
-        "tushare",
-    }
-    # 返回那些需要 token 但尚未配置的数据源
+    """返回需要 token 但尚未配置的数据源集合。"""
+    known_token_sources = {"tushare"}
     missing_token = set()
     for src in available_sources():
-        if src in _KNOWN_TOKEN_SOURCES:
+        if src in known_token_sources:
             env_var = get_token_env_var(src)
-            if not os.environ.get(env_var):
+            if env_var and not os.environ.get(env_var, "").strip():
                 missing_token.add(src)
     return missing_token
 
 
 def create_source(name: str):
-    global _ADAPTER_CACHE
-    if _ADAPTER_CACHE is None:
-        _ADAPTER_CACHE = _list_available_adapters()
-    constructor = _ADAPTER_CACHE.get(name)
+    cache = _get_adapter_cache()
+    constructor = cache.get(name)
     if constructor is None:
         raise ValueError(
             f"Unknown source '{name}'. Available: {', '.join(available_sources())}"
@@ -183,6 +154,27 @@ class FetchResult:
         self.elapsed = elapsed
 
 
+def _call_source_method(
+    src_name: str, method: str, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> tuple[Any, str | None]:
+    try:
+        ds = create_source(src_name)
+        if not ds.is_available():
+            return None, f"Source '{src_name}' reports unavailable"
+        fn = getattr(ds, method, None)
+        if fn is None:
+            return None, f"Method '{method}' not implemented"
+        return fn(*args, **kwargs), None
+    except NotImplementedError:
+        return None, "Not implemented"
+    except Exception as e:
+        if isinstance(e, ValueError) and (
+            "truth value" in str(e).lower() or "ambiguous" in str(e).lower()
+        ):
+            return None, f"DataFrameTruthError: {e}"
+        return None, f"{type(e).__name__}: {e}"
+
+
 def fetch_from_sources(
     sources: list[str],
     method: str,
@@ -192,48 +184,26 @@ def fetch_from_sources(
     **kwargs,
 ) -> dict[str, FetchResult]:
     """Fetch data from multiple sources in parallel."""
+    if not sources:
+        return {}
+
     results: dict[str, FetchResult] = {}
 
     def _fetch_one(src_name: str) -> tuple[str, FetchResult]:
         t0 = time.monotonic()
         try:
+            result_holder: dict[str, tuple[Any, str | None]] = {}
 
-            def _init_and_call():
-                try:
-                    ds = create_source(src_name)
-                    if not ds.is_available():
-                        return None, f"Source '{src_name}' reports unavailable"
-                    fn = getattr(ds, method, None)
-                    if fn is None:
-                        return None, f"Method '{method}' not implemented"
-                    return fn(*args, **kwargs), None
-                except NotImplementedError:
-                    return None, "Not implemented"
-                except ValueError as e:
-                    err_str = str(e)
-                    if (
-                        "truth value" in err_str.lower()
-                        or "ambiguous" in err_str.lower()
-                    ):
-                        return None, f"DataFrameTruthError: {e}"
-                    return None, f"{type(e).__name__}: {e}"
-                except Exception as e:
-                    return None, f"{type(e).__name__}: {e}"
-
-            # 使用 daemon thread + join(timeout) 避免嵌套线程池的孤儿线程问题。
-            # 注意：daemon thread 只保证主线程不卡死，不释放底层网络资源。
-            # 真正的保护依赖各适配器的 HTTP 级超时配置。
-            result_holder: dict = {}
-
-            def _wrapper():
-                result_holder["result"] = _init_and_call()
+            def _wrapper() -> None:
+                result_holder["result"] = _call_source_method(
+                    src_name, method, args, kwargs
+                )
 
             t = threading.Thread(target=_wrapper, daemon=True)
             t.start()
             t.join(timeout=per_source_timeout)
 
             if t.is_alive():
-                # 线程仍在运行（底层网络调用未响应），daemon 属性确保不阻止进程退出
                 elapsed = time.monotonic() - t0
                 return src_name, FetchResult(
                     src_name, None, f"Timeout ({per_source_timeout}s)", elapsed
@@ -244,8 +214,16 @@ def fetch_from_sources(
             if err_msg:
                 return src_name, FetchResult(src_name, None, err_msg, elapsed)
             if data is None or (isinstance(data, pd.DataFrame) and data.empty):
+                empty_df = pd.DataFrame() if data is None else data
                 return src_name, FetchResult(
-                    src_name, data or pd.DataFrame(), "Empty result", elapsed
+                    src_name, empty_df, "Empty result", elapsed
+                )
+            if not isinstance(data, pd.DataFrame):
+                return src_name, FetchResult(
+                    src_name,
+                    None,
+                    f"Unexpected return type: {type(data).__name__}",
+                    elapsed,
                 )
             return src_name, FetchResult(src_name, data, elapsed=elapsed)
         except Exception as e:
@@ -255,7 +233,9 @@ def fetch_from_sources(
             )
 
     max_workers = min(len(sources), 4)
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+    pool = ThreadPoolExecutor(max_workers=max_workers)
+    timed_out = False
+    try:
         fut_map = {pool.submit(_fetch_one, s): s for s in sources}
         try:
             for fut in as_completed(fut_map, timeout=timeout):
@@ -267,13 +247,13 @@ def fetch_from_sources(
                     results[src_name] = FetchResult(
                         src_name, None, f"Executor error: {e}"
                     )
-            for fut in fut_map:
-                if not fut.done():
-                    fut.cancel()
         except TimeoutError:
+            timed_out = True
             for fut in fut_map:
                 if not fut.done():
                     fut.cancel()
+    finally:
+        pool.shutdown(wait=not timed_out, cancel_futures=timed_out)
 
     for s in sources:
         if s not in results:

@@ -13,43 +13,41 @@ import argparse
 import json
 import logging
 import sys
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import duckdb
 
 from analysis_v2.core.config import MARKET_DATA_DIR
 
+if TYPE_CHECKING:
+    from pathlib import Path
+
 logger = logging.getLogger(__name__)
 
 DAILY_DIR = MARKET_DATA_DIR / "daily"
+EVENT_DIR = MARKET_DATA_DIR / "event"
 QUARTERLY_DIR = MARKET_DATA_DIR / "quarterly"
+META_DIR = MARKET_DATA_DIR / "meta"
 
-
-def _discover_table_locations() -> list[tuple[str, str]]:
-    """Lazily discover table locations from disk, returning empty list if dirs don't exist."""
-    locations = []
-    for layer, dir_path in [("daily", DAILY_DIR), ("quarterly", QUARTERLY_DIR)]:
-        if not dir_path.exists():
-            continue
-        for d in dir_path.iterdir():
-            if d.is_dir():
-                locations.append((layer, d.name))
-    return locations
-
-
-ALL_TABLE_LOCATIONS = _discover_table_locations()
+_LAYER_DIRS: dict[str, Path] = {
+    "daily": DAILY_DIR,
+    "event": EVENT_DIR,
+    "quarterly": QUARTERLY_DIR,
+    "meta": META_DIR,
+}
 
 
 def _discover_tables() -> list[tuple[str, str]]:
     """Return [(layer, table_name), ...] for all tables found on disk."""
-    tables = []
-    for layer, dir_path in [("daily", DAILY_DIR), ("quarterly", QUARTERLY_DIR)]:
+    tables: list[tuple[str, str]] = []
+    for layer, dir_path in _LAYER_DIRS.items():
         if not dir_path.exists():
             continue
-        for entry in dir_path.iterdir():
-            if entry.is_dir():
-                tables.append((layer, entry.name))
+        tables.extend(
+            (layer, entry.name)
+            for entry in dir_path.iterdir()
+            if entry.is_dir() and not entry.name.startswith("_")
+        )
     return sorted(set(tables))
 
 
@@ -61,11 +59,11 @@ def _partition_col(table_path: Path) -> str | None:
 
 
 def _list_partition_values(table_path: Path) -> list[str]:
-    parts = []
-    for d in table_path.iterdir():
-        if d.is_dir() and "=" in d.name:
-            parts.append(d.name.split("=", 1)[1])
-    return sorted(parts)
+    return sorted(
+        d.name.split("=", 1)[1]
+        for d in table_path.iterdir()
+        if d.is_dir() and "=" in d.name
+    )
 
 
 def _latest_partition_value(table_path: Path) -> str | None:
@@ -78,15 +76,51 @@ def _collect_parquet_files(
 ) -> list[Path]:
     """Collect all .parquet files under table_path, optionally filtered to one partition."""
     if partition_value:
-        part_dir = table_path / f"{_partition_col(table_path)}={partition_value}"
+        part_col = _partition_col(table_path)
+        if not part_col:
+            return []
+        part_dir = table_path / f"{part_col}={partition_value}"
         if not part_dir.exists():
             return []
         return sorted(p for p in part_dir.glob("*.parquet") if p.name != ".gitkeep")
     return sorted(p for p in table_path.rglob("*.parquet") if p.name != ".gitkeep")
 
 
-def _quote(s: str) -> str:
-    return s.replace("\\", "\\\\").replace('"', '\\"')
+def _quote_ident(s: str) -> str:
+    """DuckDB SQL double-quoted identifier escaping."""
+    return s.replace('"', '""')
+
+
+def _sql_str(s: str) -> str:
+    """DuckDB SQL single-quoted string literal escaping."""
+    return "'" + s.replace("'", "''") + "'"
+
+
+def _resolve_target_files(
+    table_name: str, layer: str, latest_only: bool
+) -> tuple[list[Path], str | None, str | None]:
+    """Return (files, partition_value, error_code)."""
+    layer_dir = _LAYER_DIRS.get(layer)
+    if layer_dir is None:
+        return [], None, f"unknown_layer:{layer}"
+    base_path = layer_dir / table_name
+    if not base_path.exists():
+        return [], None, "path_not_found"
+
+    partition_col = _partition_col(base_path)
+    partition_value: str | None = None
+
+    if latest_only and partition_col:
+        partition_value = _latest_partition_value(base_path)
+        if not partition_value:
+            return [], None, "no_partitions"
+    elif latest_only and not partition_col:
+        return [], None, "not_partitioned"
+
+    files = _collect_parquet_files(base_path, partition_value)
+    if not files:
+        return [], partition_value, "no_files"
+    return files, partition_value, None
 
 
 def scan_table(
@@ -109,70 +143,64 @@ def _scan_table_impl(
     layer: str,
     latest_only: bool = False,
 ) -> dict[str, Any]:
-    base_path = (QUARTERLY_DIR if layer == "quarterly" else DAILY_DIR) / table_name
+    files, partition_value, err = _resolve_target_files(table_name, layer, latest_only)
+    if err is not None:
+        return {"table": table_name, "layer": layer, "error": err}
 
-    if not base_path.exists():
-        return {"table": table_name, "layer": layer, "error": "path_not_found"}
-
-    partition_col = _partition_col(base_path)
-    partition_value: str | None = None
-
-    if latest_only and partition_col:
-        partition_value = _latest_partition_value(base_path)
-        if not partition_value:
-            return {"table": table_name, "layer": layer, "error": "no_partitions"}
-    elif latest_only and not partition_col:
-        return {"table": table_name, "layer": layer, "error": "not_partitioned"}
-
-    files = _collect_parquet_files(base_path, partition_value)
-    if not files:
-        return {"table": table_name, "layer": layer, "error": "no_files"}
-
-    paths_str = ", ".join(f"'{p.resolve()}'" for p in files)
-    base_sql = f"SELECT * FROM read_parquet([{paths_str}], union_by_name=true)"
-    subquery_sql = f"({base_sql})"
-
+    file_list = [str(p.resolve()) for p in files]
     try:
         cols_df = con.execute(
-            f"SELECT column_name FROM (DESCRIBE {base_sql}) ORDER BY column_name"
+            "SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet(?, union_by_name=true)) ORDER BY column_name",
+            [file_list],
         ).fetchdf()
     except Exception as e:
         return {"table": table_name, "layer": layer, "error": str(e)}
 
-    col_names = cols_df["column_name"].tolist()
+    col_names: list[str] = cols_df["column_name"].tolist()
 
     try:
-        total_df = con.execute(f"SELECT count(*) as _cnt FROM {subquery_sql}").fetchdf()
-        total = int(total_df["_cnt"].iloc[0])
-    except Exception:
-        total = 0
+        total_row = con.execute(
+            "SELECT count(*) FROM read_parquet(?, union_by_name=true)",
+            [file_list],
+        ).fetchone()
+        total = int(total_row[0]) if total_row is not None else 0
+    except Exception as e:
+        return {"table": table_name, "layer": layer, "error": f"count_query: {e}"}
 
-    if total == 0:
+    if total == 0 or not col_names:
         return {
             "table": table_name,
             "layer": layer,
             "partition": partition_value or "all",
-            "rows": 0,
+            "rows": total,
             "columns": {},
         }
 
     null_checks = ", ".join(
-        f'SUM(CASE WHEN "{_quote(c)}" IS NULL THEN 1 ELSE 0 END) AS "{_quote(c)}_null"'
+        f'SUM(CASE WHEN "{_quote_ident(c)}" IS NULL THEN 1 ELSE 0 END) AS "{_quote_ident(c)}_null"'
         for c in col_names
     )
-    null_sql = f"SELECT {null_checks} FROM {subquery_sql}"
+    null_sql = (
+        f"SELECT {null_checks} FROM read_parquet(?, union_by_name=true)"  # noqa: S608
+    )
+    null_err: str | None = None
+    null_row = None
     try:
-        null_row = con.execute(null_sql).fetchone()
+        null_row = con.execute(null_sql, [file_list]).fetchone()
+        if null_row is None:
+            null_err = "null_query_empty_result"
     except Exception as e:
-        return {"table": table_name, "layer": layer, "error": f"null_query: {e}"}
+        null_err = f"null_query: {e}"
+    if null_err is not None or null_row is None:
+        return {"table": table_name, "layer": layer, "error": null_err or "null_query_empty_result"}
 
-    columns = {}
+    columns: dict[str, dict[str, Any]] = {}
     for c, n in zip(col_names, null_row, strict=False):
-        pct = round(n / total * 100, 2) if total > 0 else 0.0
-        columns[c] = {"null_count": int(n), "null_pct": pct}
+        n_int = int(n) if n is not None else 0
+        pct = round(n_int / total * 100, 2) if total > 0 else 0.0
+        columns[c] = {"null_count": n_int, "null_pct": pct}
 
-    null_col_count = sum(1 for c, v in columns.items() if v["null_count"] > 0)
-
+    null_col_count = sum(1 for v in columns.values() if v["null_count"] > 0)
     schema_drift = _detect_schema_drift(con, files, col_names)
 
     result: dict[str, Any] = {
@@ -198,43 +226,42 @@ def _detect_schema_drift(
     """Compare schemas across partitions; return drift info if differences found."""
     part_files: dict[str, list[Path]] = {}
     for f in files:
-        parent = f.parent.name
-        part_files.setdefault(parent, []).append(f)
+        part_files.setdefault(f.parent.name, []).append(f)
 
     if len(part_files) < 2:
         return None
 
     parts = sorted(part_files)
-    if len(parts) <= 5:
-        sampled_parts = parts
-    else:
-        sampled_parts = parts[:2] + parts[-2:] + [parts[len(parts) // 2]]
+    sampled_parts = (
+        parts if len(parts) <= 5 else parts[:2] + parts[-2:] + [parts[len(parts) // 2]]
+    )
     schemas: dict[str, set[str]] = {}
     for p in sampled_parts:
         sample = part_files[p][0]
         try:
             df = con.execute(
-                f"SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet('{sample.resolve()}'))"
+                "SELECT column_name FROM (DESCRIBE SELECT * FROM read_parquet(?))",
+                [str(sample.resolve())],
             ).fetchdf()
             schemas[p] = set(df["column_name"].tolist())
-        except Exception:
+        except Exception as exc:
+            logger.debug("Schema describe failed for %s: %s", sample, exc)
             continue
 
     if len(schemas) < 2:
         return None
 
-    common = set.intersection(*schemas.values()) if schemas else set()
-    drift_by_part = {}
-    for p, cols in schemas.items():
-        extra = cols - common
-        if extra:
-            drift_by_part[p] = {"extra_cols": sorted(extra)}
+    common = set.intersection(*schemas.values())
+    drift_by_part = {
+        p: {"extra_cols": sorted(cols - common)}
+        for p, cols in schemas.items()
+        if cols - common
+    }
 
     if not drift_by_part:
         return None
 
-    all_union = set(union_cols)
-    missing_from_union = all_union - common
+    missing_from_union = set(union_cols) - common
     return {
         "partitions_compared": len(schemas),
         "common_cols": len(common),
@@ -262,11 +289,10 @@ def _print_scan_result(r: dict[str, Any]) -> None:
 
     cols = r.get("columns", {})
     summary = r.get("summary", {})
-    total = rows
     drift = r.get("schema_drift")
 
     print(f"\n{header}")
-    print(f"  📊 {table} [{layer}]  partition={partition}  rows={total:,}")
+    print(f"  📊 {table} [{layer}]  partition={partition}  rows={rows:,}")
     print(
         f"  ✅ {summary.get('clean_cols', 0)}/{summary.get('total_cols', 0)} cols 0% null"
     )
@@ -295,11 +321,19 @@ def _print_scan_result(r: dict[str, Any]) -> None:
     for col_name, info in sorted_cols:
         n = info["null_count"]
         pct = info["null_pct"]
-        bar = "█" * int(pct / 5) + "░" * (20 - int(pct / 5))
+        filled = min(20, max(0, int(pct / 5)))
+        bar = "█" * filled + "░" * (20 - filled)
         if n == 0:
             print(f"  {col_name:<35} {'-':>10} {'0.00%':>8}  {'░' * 20}")
         else:
             print(f"  {col_name:<35} {n:>10,} {pct:>7.2f}%  {bar}")
+
+
+def _find_table_layer(table_name: str) -> str | None:
+    for layer, layer_dir in _LAYER_DIRS.items():
+        if (layer_dir / table_name).exists():
+            return layer
+    return None
 
 
 def main() -> int:
@@ -316,51 +350,46 @@ def main() -> int:
     parser.add_argument(
         "--layer",
         type=str,
-        choices=["daily", "quarterly"],
+        choices=list(_LAYER_DIRS.keys()),
         default=None,
-        help="Filter by layer (daily or quarterly)",
+        help="Filter by layer",
     )
     args = parser.parse_args()
 
     con = duckdb.connect(database=":memory:")
-
     try:
         if args.table:
-            tables = [(args.layer or "daily", args.table)]
-            if args.layer is None:
-                if not (DAILY_DIR / args.table).exists():
-                    if (QUARTERLY_DIR / args.table).exists():
-                        tables = [("quarterly", args.table)]
-                    else:
-                        print(
-                            f"Table '{args.table}' not found in daily/ or quarterly/",
-                            file=sys.stderr,
-                        )
-                        return 1
+            resolved_layer = args.layer or _find_table_layer(args.table)
+            if resolved_layer is None:
+                print(
+                    f"Table '{args.table}' not found in {list(_LAYER_DIRS.keys())}",
+                    file=sys.stderr,
+                )
+                return 1
+            tables = [(resolved_layer, args.table)]
         else:
             tables = _discover_tables()
 
         if args.layer:
-            tables = [(l, t) for l, t in tables if l == args.layer]
+            tables = [(layer, t) for layer, t in tables if layer == args.layer]
 
         if not tables:
             print("No tables found.", file=sys.stderr)
             return 1
 
-        results = []
-        for layer, table_name in tables:
-            r = scan_table(
+        results = [
+            scan_table(
                 con,
                 table_name,
                 layer,
                 latest_only=args.latest_only,
                 verbose=not args.json,
             )
-            results.append(r)
+            for layer, table_name in tables
+        ]
 
         if args.json:
             print(json.dumps(results, indent=2, ensure_ascii=False))
-
     finally:
         con.close()
 

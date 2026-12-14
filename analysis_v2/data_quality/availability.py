@@ -1,29 +1,12 @@
-"""唯一的数据源可用性检测实现（PR-2）。
-
-在此之前有两套独立实现：
-
-- `source_check.check_availability`：自己扫 `analysis_v2.data.{name}_adapter`
-  找 adapter 类，调 `is_available()`。**这套扫描逻辑不知道
-  `_new_stack_shim.py` 的存在**——旧栈 adapter 于 2026-08-12 全部退役后，
-  它对 akshare/tushare 一律报 "no adapter class found"，把实际可用的源
-  误报成不可用（`sources.py::available_sources()` 经由 shim 能正确发现，
-  两边不一致）。见 `_new_stack_shim.py` 模块 docstring 记录的同类事故。
-- `scoring_rules.score_availability`：走 `sources.create_source` +
-  `fetch_from_sources` 做真实取数测试（更贵，但天然感知 shim）。
-
-统一到这里后两处的输出都会变化：`source_check`（因而 `data qa
-availability`）会把此前误报的 akshare/tushare 改成如实报告——这是修 bug，
-不是引入回归。见 docs/plans/data_quality_refactor_plan_20260805.md
-"实际执行记录" §3。
-"""
+"""唯一的数据源可用性检测实现（PR-2）。"""
 
 from __future__ import annotations
 
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -74,13 +57,15 @@ def _check_one_is_available(name: str, timeout: float) -> tuple[str, SourceStatu
 
     ds = ds_holder[0]
     ok_holder: list[bool] = [False]
+    call_err_holder: list[str | None] = [None]
     call_done = threading.Event()
 
     def _call() -> None:
         try:
             ok_holder[0] = bool(ds.is_available())
-        except Exception:
+        except Exception as exc:
             ok_holder[0] = False
+            call_err_holder[0] = f"is_available() error: {exc}"
         call_done.set()
 
     call_t = threading.Thread(target=_call, daemon=True)
@@ -88,7 +73,7 @@ def _check_one_is_available(name: str, timeout: float) -> tuple[str, SourceStatu
     call_t.join(timeout=timeout)
 
     ok = ok_holder[0]
-    err = None
+    err = call_err_holder[0]
     if not call_done.is_set():
         ok = False
         err = f"is_available() timeout ({timeout}s)"
@@ -97,17 +82,27 @@ def _check_one_is_available(name: str, timeout: float) -> tuple[str, SourceStatu
     )
 
 
-def _check_one_fetch_test(name: str, _timeout: float) -> tuple[str, SourceStatus]:
-    """真实取数测试——对 stock_daily 拉 1 条记录，拉到才算真可用。"""
+def _check_one_fetch_test(name: str, timeout: float) -> tuple[str, SourceStatus]:
+    """真实取数测试——对 stock_daily 拉最近区间数据，拉到才算真可用。"""
     from .comparator import ALL_CONFIGS
     from .sources import fetch_from_sources
 
     t0 = time.monotonic()
     config = ALL_CONFIGS["stock_daily"]()
-    end = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    now_utc = datetime.now(timezone.utc)
+    end = now_utc.strftime("%Y-%m-%d")
+    start = (now_utc - timedelta(days=14)).strftime("%Y-%m-%d")
+    per_timeout = max(1, int(timeout))
     try:
         results = fetch_from_sources(
-            [name], config.method, "000001.SZ", end_date=end, count=1
+            [name],
+            config.method,
+            "000001.SZ",
+            start_date=start,
+            end_date=end,
+            count=1,
+            per_source_timeout=per_timeout,
+            timeout=per_timeout + 5,
         )
         elapsed = time.monotonic() - t0
         fr = results.get(name)
@@ -137,27 +132,22 @@ def check_sources(
     timeout: float | None = None,
     fetch_test: bool = False,
 ) -> dict[str, SourceStatus]:
-    """检测数据源可用性——唯一实现。
-
-    Args:
-        sources: 待检测的源。None 时用 `sources.available_sources()`
-            （经 `_new_stack_shim` 能看到 akshare/tushare）。
-        per_source_timeout: 单源超时秒数。
-        max_workers: 并发数。
-        timeout: 整批的 `as_completed` 超时；None 表示不设整体超时，逐个
-            等到 `per_source_timeout`（匹配 source_check 原行为）。
-        fetch_test: False（默认）= 只探活 `is_available()`；True = 真实
-            取数测试（匹配 scoring_rules.score_availability 原行为）。
-    """
+    """检测数据源可用性——唯一实现。"""
     from .sources import available_sources
 
     resolved = sources if sources is not None else available_sources()
+    if not resolved:
+        return {}
+
     check_fn: Callable[[str, float], tuple[str, SourceStatus]] = (
         _check_one_fetch_test if fetch_test else _check_one_is_available
     )
 
     results: dict[str, SourceStatus] = {}
-    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+    worker_count = max(1, min(max_workers, len(resolved)))
+    pool = ThreadPoolExecutor(max_workers=worker_count)
+    timed_out = False
+    try:
         fut_map = {pool.submit(check_fn, s, per_source_timeout): s for s in resolved}
         try:
             iterator = (
@@ -172,15 +162,26 @@ def check_sources(
                     results[name] = status
                 except Exception as e:
                     results[name] = SourceStatus(
-                        available=False, error=f"executor error: {e}", elapsed=0.0
+                        available=False,
+                        error=f"executor error: {e}",
+                        elapsed=0.0,
+                        fetch_pass=False if fetch_test else None,
                     )
         except TimeoutError:
-            pass
+            timed_out = True
+            for fut in fut_map:
+                if not fut.done():
+                    fut.cancel()
+    finally:
+        pool.shutdown(wait=not timed_out, cancel_futures=timed_out)
 
     for s in resolved:
         if s not in results:
             results[s] = SourceStatus(
-                available=False, error="timeout or skipped", elapsed=0.0
+                available=False,
+                error="timeout or skipped",
+                elapsed=0.0,
+                fetch_pass=False if fetch_test else None,
             )
 
     return dict(sorted(results.items()))

@@ -26,18 +26,29 @@ def get_index_constituents(index_symbol: str, date: str) -> list[str]:
     return []
 
 
-def get_all_stock_symbols() -> list[str]:
-    symbols = set()
+def get_all_stock_symbols(max_partitions: int = 3) -> list[str]:
+    """Read stock symbols from the latest *max_partitions* daily partitions."""
+    symbols: set[str] = set()
     try:
         from analysis_v2.core.config import MARKET_DATA_DIR
 
         daily_dir = Path(MARKET_DATA_DIR) / "daily" / "stock_daily"
-        if daily_dir.exists():
-            for p in daily_dir.glob("date=*/*.parquet"):
+    except Exception as exc:
+        logger.warning("Cannot resolve MARKET_DATA_DIR: %s", exc)
+        return []
+
+    if not daily_dir.exists():
+        return []
+
+    date_dirs = sorted(d for d in daily_dir.glob("date=*") if d.is_dir())
+    recent_dirs = date_dirs[-max_partitions:] if max_partitions > 0 else date_dirs
+    for dd in recent_dirs:
+        for p in sorted(dd.glob("*.parquet")):
+            try:
                 df = pd.read_parquet(p, columns=["symbol"])
-                symbols.update(df["symbol"].dropna().unique().tolist())
-    except Exception:
-        pass
+                symbols.update(df["symbol"].dropna().astype(str).unique().tolist())
+            except Exception as exc:
+                logger.debug("Skipping unreadable parquet %s: %s", p, exc)
     return sorted(symbols)
 
 

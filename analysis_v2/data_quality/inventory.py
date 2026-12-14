@@ -1,19 +1,10 @@
-"""Data Cache Inventory & Health — table-level catalog, storage audit, anomaly detection.
-
-Perspective: macro-level inventory, NOT quality scoring (see scoring.py).
-DOES NOT overlap with:
-  - scan.py        (null-rate micro view per column)
-  - scoring.py     (5-dimension quality scores)
-  - compare.py     (cross-source comparison)
-  - spot_check.py  (random row sampling)
-
-Output: structured dict → CLI renders as table/markdown/JSON.
-"""
+"""Data Cache Inventory & Health — table-level catalog, storage audit, anomaly detection."""
 
 from __future__ import annotations
 
 import json
-import subprocess
+import logging
+import os
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -25,6 +16,8 @@ from analysis_v2.core.config import MARKET_DATA_DIR
 
 from .freshness import is_stale
 
+logger = logging.getLogger(__name__)
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -34,11 +27,6 @@ AI_GEN_DIR = DATA_CACHE_DIR / "ai_gen_plugin_data"
 
 _KNOWN_DIRS = {MARKET_DATA_DIR, FACTORS_DIR, REPURCHASE_DIR, AI_GEN_DIR}
 
-# 过期判定（per-layer cutoff：daily=7/event=30/quarterly=90 天）原是本文件
-# 独立维护的 _DAYS_SINCE_CUTOFFS 表 + 内联的 "dates>=cutoff and ds>cutoff"
-# 判断，跟 freshness.py::is_stale() 是同一段逻辑的两份拷贝。PR-2 统一改成
-# 直接调 is_stale()，不再自己存一份 cutoff 表。
-
 
 # ---------------------------------------------------------------------------
 # Low-level helpers
@@ -46,26 +34,33 @@ _KNOWN_DIRS = {MARKET_DATA_DIR, FACTORS_DIR, REPURCHASE_DIR, AI_GEN_DIR}
 
 
 def _size_mb(path: Path) -> float:
-    try:
-        r = subprocess.run(
-            ["du", "-sk", str(path)],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            check=False,
-        )
-        return round(int(r.stdout.split()[0]) / 1024, 1)
-    except Exception:
+    """Compute directory/file size in MB using pure-Python os.walk (cross-platform)."""
+    if not path.exists():
         return 0.0
+    total_bytes = 0
+    try:
+        if path.is_file():
+            return round(path.stat().st_size / (1024 * 1024), 1)
+        for root, _dirs, files in os.walk(path):
+            for fname in files:
+                try:
+                    total_bytes += (Path(root) / fname).stat().st_size
+                except OSError:
+                    continue
+    except OSError as exc:
+        logger.debug("Size scan failed for %s: %s", path, exc)
+        return 0.0
+    return round(total_bytes / (1024 * 1024), 1)
 
 
 def _is_date_dir(name: str) -> bool:
     raw = name.split("=", 1)[-1].strip().replace(" 00:00:00", "")
     try:
         date.fromisoformat(raw)
-        return True
     except ValueError:
         return False
+    else:
+        return True
 
 
 def _clean_date_str(name: str) -> str:
@@ -104,8 +99,8 @@ def _sample_parquet(table_dir: Path, max_samples: int = 5) -> tuple[int, set[str
             samples += 1
             if "symbol" in df.columns:
                 symbols.update(df["symbol"].dropna().astype(str).unique())
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Failed sampling parquet %s: %s", pf, exc)
     return total_rows, symbols, samples
 
 
@@ -113,7 +108,7 @@ def _days_since(d: str | None) -> int | None:
     if d is None:
         return None
     try:
-        return (datetime.now(timezone.utc).date() - date.fromisoformat(d)).days
+        return max(0, (datetime.now(timezone.utc).date() - date.fromisoformat(d)).days)
     except (ValueError, TypeError):
         return None
 
@@ -123,16 +118,13 @@ def _days_since(d: str | None) -> int | None:
 # ---------------------------------------------------------------------------
 
 
-def scan_partitioned(base: Path, max_samples: int = 5) -> dict[str, dict]:
+def scan_partitioned(base: Path, max_samples: int = 5) -> dict[str, dict[str, Any]]:
     """Scan a layer of key=date partitioned tables (daily / event / quarterly)."""
-    tables: dict[str, dict] = {}
+    tables: dict[str, dict[str, Any]] = {}
     if not base.exists():
         return tables
     for table_dir in sorted(base.iterdir()):
-        if not table_dir.is_dir():
-            continue
-        # Skip system directories (e.g. _locks)
-        if table_dir.name.startswith("_"):
+        if not table_dir.is_dir() or table_dir.name.startswith("_"):
             continue
         tname = table_dir.name
         dates = _iter_dated_dirs(table_dir)
@@ -158,11 +150,11 @@ def scan_partitioned(base: Path, max_samples: int = 5) -> dict[str, dict]:
     return tables
 
 
-def scan_factors() -> dict[str, dict]:
+def scan_factors() -> dict[str, dict[str, Any]]:
     """Scan factors/ year directories."""
     if not FACTORS_DIR.exists():
         return {}
-    years: dict[str, dict] = {}
+    years: dict[str, dict[str, Any]] = {}
     for yr_dir in sorted(FACTORS_DIR.iterdir()):
         if not yr_dir.is_dir():
             continue
@@ -177,9 +169,9 @@ def scan_factors() -> dict[str, dict]:
         if not date_dirs and not flat_pq:
             continue
         size = _size_mb(yr_dir)
-        total_files = len(flat_pq)
-        for dd in date_dirs:
-            total_files += len(list(dd.glob("*.parquet")))
+        total_files = len(flat_pq) + sum(
+            len(list(dd.glob("*.parquet"))) for dd in date_dirs
+        )
         years[yr] = {
             "date_count": len(date_dirs) if date_dirs else len(flat_pq),
             "file_count": total_files,
@@ -188,17 +180,15 @@ def scan_factors() -> dict[str, dict]:
     return years
 
 
-def scan_repurchase() -> dict[str, dict]:
+def scan_repurchase() -> dict[str, dict[str, Any]]:
     if not REPURCHASE_DIR.exists():
         return {}
-    subs: dict[str, dict] = {}
+    subs: dict[str, dict[str, Any]] = {}
     for sub in sorted(REPURCHASE_DIR.iterdir()):
         if not sub.is_dir():
             continue
-        sname = sub.name
-        n_files = len(list(sub.iterdir()))
-        subs[sname] = {
-            "files": n_files,
+        subs[sub.name] = {
+            "files": len(list(sub.iterdir())),
             "csv": len(list(sub.glob("*.csv"))),
             "parquet": len(list(sub.glob("*.parquet"))),
             "size_mb": _size_mb(sub),
@@ -222,19 +212,14 @@ def scan_ai_gen() -> dict[str, Any]:
     return {"total_dirs": total_dirs, "non_empty": non_empty, "file_count": file_count}
 
 
-# ---------------------------------------------------------------------------
-# Other (uncategorized) directories scanner
-# ---------------------------------------------------------------------------
-
-
 def scan_other() -> dict[str, Any]:
     """Scan CACHE_DIR subdirs not covered by known scanners."""
+    if not DATA_CACHE_DIR.exists():
+        return {"total_mb": 0.0, "details": {}}
     details: dict[str, float] = {}
     total_mb = 0.0
     for d in sorted(DATA_CACHE_DIR.iterdir()):
-        if not d.is_dir():
-            continue
-        if d in _KNOWN_DIRS:
+        if not d.is_dir() or d in _KNOWN_DIRS:
             continue
         mb = _size_mb(d)
         details[d.name] = mb
@@ -247,8 +232,8 @@ def scan_other() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _classify_health(info: dict) -> str:
-    """Return health status: ok / sparse / empty / stale."""
+def _classify_health(info: dict[str, Any]) -> str:
+    """Return health status: ok / sparse / empty."""
     d = info.get("dates", 0)
     if d == 0:
         return "empty"
@@ -257,9 +242,55 @@ def _classify_health(info: dict) -> str:
     return "ok"
 
 
+def _collect_anomalies(
+    all_market: dict[tuple[str, str], dict[str, Any]],
+    factors: dict[str, dict[str, Any]],
+) -> list[dict[str, Any]]:
+    anomalies: list[dict[str, Any]] = []
+    for (layer, tname), info in all_market.items():
+        h = _classify_health(info)
+        if h != "ok":
+            anomalies.append(
+                {
+                    "table": tname,
+                    "layer": layer,
+                    "issue": f"{h} ({info['dates']} days)",
+                    "severity": "high" if h == "empty" else "medium",
+                }
+            )
+        ds = _days_since(info.get("last_date"))
+        if is_stale(ds, layer, n_partitions=info.get("dates", 0)):
+            anomalies.append(
+                {
+                    "table": tname,
+                    "layer": layer,
+                    "issue": f"stale ({ds}d since {info['last_date']})",
+                    "severity": "low",
+                }
+            )
+
+    factor_years_int = sorted(int(y) for y in factors if y.isdigit())
+    if factor_years_int:
+        year_set = set(factor_years_int)
+        anomalies.extend(
+            {
+                "table": f"factors/{y}",
+                "layer": "factors",
+                "issue": "missing year",
+                "severity": "medium",
+            }
+            for y in range(factor_years_int[0], factor_years_int[-1] + 1)
+            if y not in year_set
+        )
+
+    return sorted(
+        anomalies,
+        key=lambda x: {"high": 0, "medium": 1, "low": 2}.get(x["severity"], 3),
+    )
+
+
 def build_inventory() -> dict[str, Any]:
     """Full inventory scan — returns structured dict."""
-
     daily = scan_partitioned(MARKET_DATA_DIR / "daily")
     event = scan_partitioned(MARKET_DATA_DIR / "event")
     quarterly = scan_partitioned(MARKET_DATA_DIR / "quarterly")
@@ -268,19 +299,17 @@ def build_inventory() -> dict[str, Any]:
     ai_gen = scan_ai_gen()
     other = scan_other()
 
-    # Merge into unified market list
-    all_market: dict[str, dict] = {}
-    for tname, info in daily.items():
-        info["layer"] = "daily"
-        all_market[tname] = info
-    for tname, info in event.items():
-        info["layer"] = "event"
-        all_market[tname] = info
-    for tname, info in quarterly.items():
-        info["layer"] = "quarterly"
-        all_market[tname] = info
+    all_market: dict[tuple[str, str], dict[str, Any]] = {}
+    for layer, layer_dict in (
+        ("daily", daily),
+        ("event", event),
+        ("quarterly", quarterly),
+    ):
+        for tname, info in layer_dict.items():
+            info["layer"] = layer
+            all_market[(layer, tname)] = info
 
-    totals = {
+    totals: dict[str, Any] = {
         "daily": {
             "tables": len(daily),
             "files": sum(t["dates"] for t in daily.values()),
@@ -313,53 +342,10 @@ def build_inventory() -> dict[str, Any]:
             "details": other["details"],
         },
     }
-
     grand = sum(
         v["size_mb"] for v in totals.values() if isinstance(v, dict) and "size_mb" in v
     )
     totals["grand_total_mb"] = round(grand, 1)
-
-    # --- Anomalies ---
-    anomalies: list[dict] = []
-
-    for tname, info in all_market.items():
-        h = _classify_health(info)
-        if h != "ok":
-            anomalies.append(
-                {
-                    "table": tname,
-                    "layer": info["layer"],
-                    "issue": f"{h} ({info['dates']} days)",
-                    "severity": "high" if h == "empty" else "medium",
-                }
-            )
-
-    # Staleness
-    for tname, info in all_market.items():
-        ds = _days_since(info.get("last_date"))
-        if is_stale(ds, info.get("layer", "daily"), n_partitions=info.get("dates", 0)):
-            anomalies.append(
-                {
-                    "table": tname,
-                    "layer": info["layer"],
-                    "issue": f"stale ({ds}d since {info['last_date']})",
-                    "severity": "low",
-                }
-            )
-
-    # Factor gaps
-    factor_years_int = sorted(int(y) for y in factors if y.isdigit())
-    if factor_years_int:
-        for y in range(factor_years_int[0], factor_years_int[-1] + 1):
-            if y not in factor_years_int:
-                anomalies.append(
-                    {
-                        "table": f"factors/{y}",
-                        "layer": "factors",
-                        "issue": "missing year",
-                        "severity": "medium",
-                    }
-                )
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -370,10 +356,7 @@ def build_inventory() -> dict[str, Any]:
         "repurchase": repurchase,
         "ai_gen": ai_gen,
         "totals": totals,
-        "anomalies": sorted(
-            anomalies,
-            key=lambda x: {"high": 0, "medium": 1, "low": 2}.get(x["severity"], 3),
-        ),
+        "anomalies": _collect_anomalies(all_market, factors),
     }
 
 
@@ -386,21 +369,19 @@ def _fmt_size_mb(mb: float) -> str:
     return f"{mb:.0f}" if mb >= 1 else "<1"
 
 
-def to_markdown(inv: dict) -> str:
+def to_markdown(inv: dict[str, Any]) -> str:
     """Render inventory as Markdown."""
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
-    lines: list[str] = []
+    lines: list[str] = [
+        "# Data Cache Inventory & Health",
+        "",
+        f"生成时间: {now} UTC",
+        "",
+        "---",
+        "",
+        "## 概览\n",
+    ]
     p = lines.append
-
-    p("# Data Cache Inventory & Health")
-    p("")
-    p(f"生成时间: {now}")
-    p("")
-    p("---")
-    p("")
-
-    # ---- Summary ----
-    p("## 概览\n")
     t = inv["totals"]
     p("| 类别 | 数量 | 大小 |")
     p("|------|------|------|")
@@ -427,7 +408,6 @@ def to_markdown(inv: dict) -> str:
     )
     p("---\n")
 
-    # ---- Anomalies ----
     p("## 异常清单\n")
     anomalies = inv.get("anomalies", [])
     if anomalies:
@@ -442,13 +422,13 @@ def to_markdown(inv: dict) -> str:
         p("无异常\n")
     p("---\n")
 
-    # ---- Top-10 largest ----
     p("## 最大表 Top 10\n")
-    combined = {}
-    for layer in ("daily", "event", "quarterly"):
-        for tname, info in inv[layer].items():
-            combined[tname] = {**info, "layer": layer}
-    top10 = sorted(combined.items(), key=lambda x: x[1]["size_mb"], reverse=True)[:10]
+    combined = [
+        (tname, {**info, "layer": layer})
+        for layer in ("daily", "event", "quarterly")
+        for tname, info in inv[layer].items()
+    ]
+    top10 = sorted(combined, key=lambda x: x[1]["size_mb"], reverse=True)[:10]
     p("| 排名 | 表名 | 层 | 大小(MB) | 日期数 |")
     p("|------|------|-----|----------|--------|")
     for i, (tname, info) in enumerate(top10, 1):
@@ -457,12 +437,11 @@ def to_markdown(inv: dict) -> str:
         )
     p("")
 
-    # ---- Layer details ----
-    for layer_label, layer_key in [
+    for layer_label, layer_key in (
         ("Daily", "daily"),
         ("Event", "event"),
         ("Quarterly", "quarterly"),
-    ]:
+    ):
         tables = inv[layer_key]
         if not tables:
             continue
@@ -479,7 +458,6 @@ def to_markdown(inv: dict) -> str:
             )
         p("")
 
-    # ---- Factors ----
     p("## Factors 层\n")
     p("| 年份 | 交易日 | 文件数 | 大小(MB) |")
     p("|------|--------|--------|----------|")
@@ -490,29 +468,22 @@ def to_markdown(inv: dict) -> str:
         )
     p("")
 
-    # ---- Suggestions ----
     p("---\n")
     p("## 建议\n")
-    suggestions = []
-    for a in anomalies:
-        if a["severity"] == "high":
-            suggestions.append(
-                f"- **{a['table']}** ({a['layer']}): {a['issue']} — 需立即处理"
-            )
-        elif a["severity"] == "medium":
-            suggestions.append(
-                f"- **{a['table']}** ({a['layer']}): {a['issue']} — 建议关注"
-            )
+    suggestions = [
+        f"- **{a['table']}** ({a['layer']}): {a['issue']} — {'需立即处理' if a['severity'] == 'high' else '建议关注'}"
+        for a in anomalies
+        if a["severity"] in {"high", "medium"}
+    ]
     if suggestions:
-        for s in suggestions:
-            p(s)
+        lines.extend(suggestions)
     else:
         p("无待处理事项\n")
 
     return "\n".join(lines)
 
 
-def to_dataframe(inv: dict) -> pd.DataFrame:
+def to_dataframe(inv: dict[str, Any]) -> pd.DataFrame:
     """Flatten inventory into a DataFrame for tabular display."""
     rows = []
     for layer in ("daily", "event", "quarterly"):
@@ -526,7 +497,7 @@ def to_dataframe(inv: dict) -> pd.DataFrame:
                     "size_mb": info["size_mb"],
                     "first_date": info.get("first_date", ""),
                     "last_date": info.get("last_date", ""),
-                    "stale_days": ds or 0,
+                    "stale_days": ds,
                     "est_rows": info.get("est_rows", 0),
                     "est_symbols": info.get("est_symbols", 0),
                 }
@@ -555,5 +526,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Data Cache Inventory & Health")
     parser.add_argument("--json", action="store_true", help="JSON output")
     args = parser.parse_args()
-    out = run_inventory("json" if args.json else "md")
-    print(out)
+    print(run_inventory("json" if args.json else "md"))
