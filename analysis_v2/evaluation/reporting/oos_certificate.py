@@ -121,7 +121,8 @@ def generate_oos_certificate(
     oos_ic = _safe_mean(window_ics)
     full_ic = _full_ic(factor_panel, close_panel, horizon)
     ic_decay = _decay_rate(abs(full_ic), abs(oos_ic))
-    direction = float(np.mean([x > 0 for x in window_ics])) if window_ics else 0.0
+    _sign = 1.0 if full_ic >= 0 else -1.0
+    direction = float(np.mean([(x * _sign) > 0 for x in window_ics])) if window_ics else 0.0
 
     failures = _failure_reasons(
         _OOSStats(

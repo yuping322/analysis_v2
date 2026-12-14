@@ -22,6 +22,8 @@ cost:
   - condition: null
     rate: 0.0035
   stamp_tax: 0.0005
+  stress_multiplier: 2.0
+  long_only: true
 pool:
   filters:
     exclude_limit: true
@@ -43,6 +45,7 @@ statistical_tests:
     - log_market_cap
     - sw_industry_l1
     min_ic: 0.015
+    min_nw_t: 2.0
   overfitting:
     dsr_n_source: ledger
     dsr_threshold: 0.0
@@ -61,3 +64,16 @@ window:
     step_months: 6
     test_months: 6
     train_months: 36
+  pit_truncation:
+    enabled: true
+    min_corr: 0.999
+    max_rel_diff: 0.001
+    max_boundary_nan_drop: 0.10
+  execution_lag:
+    enabled: true
+    min_t1_open_retention: 0.65
+    min_t2_lag_retention: 0.45
+    block_size: 10
+  redundancy:
+    enabled: true
+    max_corr: 0.70

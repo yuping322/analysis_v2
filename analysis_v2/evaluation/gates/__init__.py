@@ -36,7 +36,10 @@ from .dsr_gate import DSRGate as _DSR
 from .fdr_gate import FDRGate as _FDR
 from .neutralized_ic_gate import NeutralizedICGate as _NEUTIC
 from .oos_gate import OOSGateWrapper as _OOSW
+from .execution_lag_gate import ExecutionLagGate as _EXECLAG
 from .pbo_gate import PBOGate as _PBO
+from .pit_truncation_gate import PITTruncationGate as _PIT
+from .redundancy_gate import RedundancyGate as _REDUND
 
 # ── 内置 wrapper ──
 from .quality_gate import QualityGateWrapper as _QGW
@@ -59,6 +62,9 @@ register_gate(_DSR)
 register_gate(_PBO)
 register_gate(_NEUTIC)
 register_gate(_COST)
+register_gate(_PIT)
+register_gate(_EXECLAG)
+register_gate(_REDUND)
 
 __all__ = [
     "AdversarialGate",
@@ -66,6 +72,9 @@ __all__ = [
     "CalendarGate",
     "CalibrationGate",
     "CostGate",
+    "ExecutionLagGate",
+    "PITTruncationGate",
+    "RedundancyGate",
     "CrossAssetGate",
     "CrossPoolGate",
     "DSRGate",
@@ -97,3 +106,6 @@ DSRGate = _DSR
 PBOGate = _PBO
 NeutralizedICGate = _NEUTIC
 CostGate = _COST
+PITTruncationGate = _PIT
+ExecutionLagGate = _EXECLAG
+RedundancyGate = _REDUND

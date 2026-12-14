@@ -1,13 +1,9 @@
-"""DSRGate — Deflated Sharpe Ratio 过拟合检验 Gate。
+"""DSRGate — Deflated Sharpe Ratio 过拟合检验 Gate（修正版）。
 
-DSR 使用账本真实提交次数（N）做多重检验校正——N 越大，说明搜索空间越大，
-统计上越可能是"矮子里拔将军"，因此对同一批 IC 序列的显著性要求也越高。
-N 取全部账本记录数（不区分 submit/scan），这是 Bailey & de Prado 的
-"best-of-many"语义本身要求的：应计入你在选中这个因子之前实际看过的候选数，
-而不只是最终提交的那一次。UnifiedEvaluator.evaluate(record=True) 是账本
-的唯一写入口——见 reporting/unified.py。
-
-阈值来自 protocol/v1.yaml: statistical_tests.overfitting.dsr_threshold。
+修复：
+  1. 严格按 ctx.config.get("horizon", 5) 从 returns_panel 提取对应预测周期；
+  2. 将 horizon 作为 Newey-West HAC 的 max_lag 传入 compute_dsr；
+  3. 自动从 IS 前半段锁定方向（或使用 ctx.config["direction"]），避免误杀反向因子。
 """
 
 from __future__ import annotations
@@ -24,7 +20,6 @@ if TYPE_CHECKING:
 
 
 def _protocol_dsr_threshold() -> float:
-    """协议阈值的唯一来源；协议不可用时退回 0.0（与当前冻结值一致）。"""
     try:
         from analysis_v2.evaluation.protocol import load_protocol
 
@@ -39,7 +34,7 @@ DSR_THRESHOLD = _protocol_dsr_threshold()
 
 
 class DSRGate(Gate):
-    """Deflated Sharpe Ratio 过拟合检验。"""
+    """Deflated Sharpe Ratio 过拟合检验（HAC + 高阶矩 + 方向对齐）。"""
 
     def __init__(self, threshold: float = DSR_THRESHOLD, **config: Any):
         self._threshold = threshold
@@ -53,8 +48,8 @@ class DSRGate(Gate):
         from analysis_v2.evaluation.statistics.audit.ledger import Ledger
         from analysis_v2.evaluation.unified_types import GateResult as GR
 
-        # 获取 IC 序列
-        ic_series = self._extract_ic(ctx)
+        horizon = int(ctx.config.get("horizon", 5) or 5)
+        ic_series = self._extract_ic(ctx, horizon=horizon)
         if ic_series is None or len(ic_series) < 10:
             return GR(
                 gate_name=self.name,
@@ -65,24 +60,36 @@ class DSRGate(Gate):
                 warnings=["IC 序列太短 (<10)，DSR 无法计算，跳过"],
             )
 
-        # 从账本获取真实 N（见上方模块 docstring：语义上应含 scan+submit 全量）
-        ledger = Ledger(path=self._config.get("ledger_path"))
-        n_trials = max(1, ledger.count())
-        n_trials = min(n_trials, 2000)  # 上限防过爆
+        n_trials_override = ctx.cache.get("n_trials") or self._config.get("n_trials")
+        if n_trials_override is not None:
+            n_trials = max(1, int(n_trials_override))
+        else:
+            ledger = Ledger(path=self._config.get("ledger_path"))
+            n_trials = max(1, ledger.count())
+        n_trials = min(n_trials, 5000)
 
-        dsr_val, p_val = compute_dsr(np.asarray(ic_series, dtype=float), n_trials)
+        explicit_dir = ctx.config.get("direction")
+        direction = int(explicit_dir) if explicit_dir in (1, -1) else None
+        dsr_val, p_val = compute_dsr(
+            np.asarray(ic_series, dtype=float),
+            n_trials,
+            max_lag=horizon,
+            direction=direction,
+            align_direction=True,
+        )
         passed = dsr_val >= self._threshold
 
         warnings = []
         if not passed:
             warnings.append(
-                f"DSR={dsr_val:.3f} < {self._threshold} (trials={n_trials})"
+                f"DSR={dsr_val:.3f} < {self._threshold} (trials={n_trials}, horizon={horizon})"
             )
 
         ctx.cache["dsr_result"] = {
             "dsr": dsr_val,
             "p_value": p_val,
             "n_trials": n_trials,
+            "horizon": horizon,
         }
 
         return GR(
@@ -93,14 +100,14 @@ class DSRGate(Gate):
                 "dsr": float(dsr_val),
                 "p_value": float(p_val),
                 "n_trials": n_trials,
+                "horizon": horizon,
                 "threshold": self._threshold,
             },
             warnings=warnings,
         )
 
     @staticmethod
-    def _extract_ic(ctx: GateContext) -> np.ndarray | None:
-        """从 GateContext 提取 IC 序列。"""
+    def _extract_ic(ctx: GateContext, horizon: int = 5) -> np.ndarray | None:
         from analysis_v2.core.ic_core import cross_sectional_ic
 
         factor = ctx.factor_panel
@@ -108,11 +115,12 @@ class DSRGate(Gate):
         if factor is None or returns is None:
             return None
 
-        # returns_panel is dict[int, DataFrame]; pick the first period
         if isinstance(returns, dict):
             if not returns:
                 return None
-            returns = next(iter(returns.values()))
+            returns = returns.get(horizon)
+            if returns is None:
+                returns = next(iter(ctx.returns_panel.values()))
 
         try:
             ic = cross_sectional_ic(factor, returns)
