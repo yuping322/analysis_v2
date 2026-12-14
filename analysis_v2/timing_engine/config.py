@@ -426,3 +426,23 @@ from ..core.types import VoteThresholds
 
 schedule = ScheduleConfig()
 vote_thresholds = VoteThresholds()
+
+# 经 2026 实盘 SignalGauntlet 严选的正交核心原子信号池
+CORE_ORTHOGONAL_SIGNALS: tuple[str, ...] = (
+    "rsrs",
+    "bias_extreme",
+    "obv_divergence",
+    "volume_breakout",
+    "smart_money_accum",
+    "cgo_overhang",
+    "gap_drift_pead",
+    "rs_vs_benchmark",
+)
+
+# 极低频狙击手模式核心信号（空仓吃货基收益，高确定性才出手）
+SNIPER_SIGNALS: tuple[str, ...] = (
+    "bias_extreme",
+    "cgo_overhang",
+    "gap_drift_pead",
+    "rsrs",
+)

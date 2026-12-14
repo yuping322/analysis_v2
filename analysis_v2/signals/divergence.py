@@ -118,11 +118,11 @@ class RSIDivergenceSignal(SignalBase):
 
         signals = []
 
-        # 检测顶背离
+        # 检测顶背离（遍历所有连续局部高点对，消除窗口末端选择偏差）
         high_indices = price_high[price_high].index
-        if len(high_indices) >= 2:
-            last_high_idx = high_indices[-1]
-            prev_high_idx = high_indices[-2]
+        for k in range(1, len(high_indices)):
+            last_high_idx = high_indices[k]
+            prev_high_idx = high_indices[k - 1]
 
             # 价格创新高但RSI未创新高
             if (
@@ -152,11 +152,11 @@ class RSIDivergenceSignal(SignalBase):
                     }
                 )
 
-        # 检测底背离
+        # 检测底背离（遍历所有连续局部低点对，消除窗口末端选择偏差）
         low_indices = price_low[price_low].index
-        if len(low_indices) >= 2:
-            last_low_idx = low_indices[-1]
-            prev_low_idx = low_indices[-2]
+        for k in range(1, len(low_indices)):
+            last_low_idx = low_indices[k]
+            prev_low_idx = low_indices[k - 1]
 
             # 价格创新低但RSI未创新低
             if (
@@ -186,7 +186,7 @@ class RSIDivergenceSignal(SignalBase):
                 )
 
         if signals:
-            return pd.DataFrame(signals)
+            return pd.DataFrame(signals).sort_values("date").reset_index(drop=True)
         return pd.DataFrame(
             columns=["date", "type", "direction", "strength", "metadata"]
         )
@@ -236,11 +236,11 @@ class MACDDivergenceSignal(SignalBase):
 
         signals = []
 
-        # 检测顶背离（价格新高，MACD柱未新高）
+        # 检测顶背离（价格新高，MACD柱未新高；遍历所有连续局部高点对）
         high_indices = price_high[price_high].index
-        if len(high_indices) >= 2:
-            last_high_idx = high_indices[-1]
-            prev_high_idx = high_indices[-2]
+        for k in range(1, len(high_indices)):
+            last_high_idx = high_indices[k]
+            prev_high_idx = high_indices[k - 1]
 
             if (
                 close.loc[last_high_idx] > close.loc[prev_high_idx]
@@ -266,11 +266,11 @@ class MACDDivergenceSignal(SignalBase):
                     }
                 )
 
-        # 检测底背离（价格新低，MACD柱未新低）
+        # 检测底背离（价格新低，MACD柱未新低；遍历所有连续局部低点对）
         low_indices = price_low[price_low].index
-        if len(low_indices) >= 2:
-            last_low_idx = low_indices[-1]
-            prev_low_idx = low_indices[-2]
+        for k in range(1, len(low_indices)):
+            last_low_idx = low_indices[k]
+            prev_low_idx = low_indices[k - 1]
 
             if (
                 close.loc[last_low_idx] < close.loc[prev_low_idx]
@@ -297,7 +297,7 @@ class MACDDivergenceSignal(SignalBase):
                 )
 
         if signals:
-            return pd.DataFrame(signals)
+            return pd.DataFrame(signals).sort_values("date").reset_index(drop=True)
         return pd.DataFrame(
             columns=["date", "type", "direction", "strength", "metadata"]
         )
@@ -332,8 +332,8 @@ def detect_divergence(
 
     if direction in ("bear", "both"):
         high_idx = price_high[price_high].index
-        if len(high_idx) >= 2:
-            last, prev = high_idx[-1], high_idx[-2]
+        for k in range(1, len(high_idx)):
+            last, prev = high_idx[k], high_idx[k - 1]
             if (
                 common[0].loc[last] > common[0].loc[prev]
                 and common[1].loc[last] < common[1].loc[prev]
@@ -345,8 +345,8 @@ def detect_divergence(
 
     if direction in ("bull", "both"):
         low_idx = price_low[price_low].index
-        if len(low_idx) >= 2:
-            last, prev = low_idx[-1], low_idx[-2]
+        for k in range(1, len(low_idx)):
+            last, prev = low_idx[k], low_idx[k - 1]
             if (
                 common[0].loc[last] < common[0].loc[prev]
                 and common[1].loc[last] > common[1].loc[prev]

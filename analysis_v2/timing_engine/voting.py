@@ -25,13 +25,17 @@ class VotingAggregator:
         thresholds: VoteThresholds | None = None,
         per_signal_min_strength: dict[str, float] | None = None,
         anti_signals: set[str] | None = None,
+        allow_count_bypass: bool = True,
+        cluster_dedup: bool = False,
     ):
         from .config import SIGNAL_WEIGHTS
 
-        self._weights = signal_weights or SIGNAL_WEIGHTS
+        self._weights = signal_weights if signal_weights is not None else SIGNAL_WEIGHTS
         self._thresholds = thresholds or VoteThresholds()
         self._per_signal_min_strength = per_signal_min_strength or {}
         self._anti_signals = anti_signals or set()
+        self._allow_count_bypass = allow_count_bypass
+        self._cluster_dedup = cluster_dedup
 
     def aggregate(self, results: list[Any]) -> VoteSummary:
         symbol = results[0].symbol if results else "unknown"
@@ -43,7 +47,22 @@ class VotingAggregator:
         buy_weighted = 0.0
         sell_weighted = 0.0
 
-        for r in results:
+        if self._cluster_dedup:
+            # 同源信号簇内去重：每个 signal_type 只保留权重*强度最高的 1 票
+            best_by_cluster: dict[str, Any] = {}
+            for r in results:
+                cluster = getattr(r, "signal_type", None) or r.signal_name
+                score = self._get_weight(r.signal_name) * getattr(r, "strength", 0.0)
+                if score <= 0:
+                    continue
+                prev = best_by_cluster.get(cluster)
+                if prev is None or score > prev[0]:
+                    best_by_cluster[cluster] = (score, r)
+            effective_results = [pair[1] for pair in best_by_cluster.values()]
+        else:
+            effective_results = results
+
+        for r in effective_results:
             min_strength = self._per_signal_min_strength.get(
                 r.signal_name, self._thresholds.strength_threshold
             )
@@ -53,6 +72,10 @@ class VotingAggregator:
                 continue
 
             w = self._get_weight(r.signal_name) * r.strength
+            if w <= 0:
+                hold_signals.append(self._result_to_dict(r))
+                signal_breakdown[r.signal_name] = "hold"
+                continue
             direction = (
                 invert_direction(r.direction)
                 if r.signal_name in self._anti_signals
@@ -113,7 +136,9 @@ class VotingAggregator:
         reverse_count_ratio = summary.sell_count / max(summary.buy_count, 1)
 
         if is_bullish or (
-            count_ratio >= 2.0 and summary.buy_count >= self._thresholds.min_buy_signals
+            self._allow_count_bypass
+            and count_ratio >= 2.0
+            and summary.buy_count >= self._thresholds.min_buy_signals
         ):
             direction = "bullish"
             score = summary.buy_weighted_score
@@ -134,7 +159,8 @@ class VotingAggregator:
                     f"Bullish but {summary.sell_count} sell signals present"
                 )
         elif is_bearish or (
-            reverse_count_ratio >= 2.0
+            self._allow_count_bypass
+            and reverse_count_ratio >= 2.0
             and summary.sell_count >= self._thresholds.min_sell_signals
         ):
             direction = "bearish"
@@ -272,3 +298,78 @@ class VotingAggregator:
         if weight is not None:
             d["weight"] = weight
         return d
+
+
+class AdaptiveVotingAggregator(VotingAggregator):
+    """Walk-Forward 滚动期望值加权 + 信号簇去重 + 通用波动率门控聚合器。
+
+    核心改进：
+    1. 关闭 count_ratio>=2.0 绕过捷径，权重真正生效；
+    2. 开启 cluster_dedup=True，防止 10 个同源超卖指标绑架投票；
+    3. fit_walk_forward_weights() 仅使用 [t - window - purge, t - purge] 历史窗口，
+       以扣费后风险调整期望 E[net_ret]/std * shrinkage(n) 定权，负期望直接置 0。
+    """
+
+    def __init__(
+        self,
+        signal_weights: dict[str, float] | None = None,
+        thresholds: VoteThresholds | None = None,
+        per_signal_min_strength: dict[str, float] | None = None,
+        anti_signals: set[str] | None = None,
+        shrinkage_n: int = 15,
+    ):
+        super().__init__(
+            signal_weights=signal_weights if signal_weights is not None else {},
+            thresholds=thresholds,
+            per_signal_min_strength=per_signal_min_strength,
+            anti_signals=anti_signals,
+            allow_count_bypass=False,
+            cluster_dedup=True,
+        )
+        self.shrinkage_n = shrinkage_n
+
+    def fit_walk_forward_weights(
+        self,
+        history_events: pd.DataFrame,
+        as_of_date: pd.Timestamp | str,
+        window_days: int = 90,
+        purge_days: int = 5,
+        cost_pct: float = 0.15,
+        max_weight: float = 2.0,
+    ) -> dict[str, float]:
+        """基于严格因果滚动历史窗口计算扣费后风险调整期望权重。
+
+        history_events 需包含列: ['date', 'signal_name', 'dir_ret_5']（单位 %）。
+        """
+        if history_events.empty:
+            self._weights = {}
+            return self._weights
+
+        as_of = pd.Timestamp(as_of_date)
+        cutoff_end = as_of - pd.Timedelta(days=purge_days)
+        cutoff_start = cutoff_end - pd.Timedelta(days=window_days)
+
+        dates = pd.to_datetime(history_events["date"])
+        win = history_events[(dates >= cutoff_start) & (dates <= cutoff_end)]
+        if win.empty:
+            self._weights = {}
+            return self._weights
+
+        new_weights: dict[str, float] = {}
+        for name, grp in win.groupby("signal_name"):
+            net_rets = grp["dir_ret_5"].astype(float).dropna() - cost_pct
+            n = len(net_rets)
+            if n < 3:
+                new_weights[str(name)] = 0.0
+                continue
+            mean_net = float(net_rets.mean())
+            std_net = float(net_rets.std(ddof=1))
+            if mean_net <= 0 or std_net <= 1e-6:
+                new_weights[str(name)] = 0.0
+                continue
+            shrink = n / (n + self.shrinkage_n)
+            score = (mean_net / std_net) * shrink
+            new_weights[str(name)] = float(min(score * 3.0, max_weight))
+
+        self._weights = new_weights
+        return new_weights

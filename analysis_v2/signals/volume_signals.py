@@ -45,9 +45,9 @@ class OBVDivergenceSignal(SignalBase):
         signals = []
 
         high_indices = price_high[price_high].index
-        if len(high_indices) >= 2:
-            last_high_idx = high_indices[-1]
-            prev_high_idx = high_indices[-2]
+        for k in range(1, len(high_indices)):
+            last_high_idx = high_indices[k]
+            prev_high_idx = high_indices[k - 1]
             if (
                 close.loc[last_high_idx] > close.loc[prev_high_idx]
                 and obv_value.loc[last_high_idx] <= obv_value.loc[prev_high_idx]
@@ -78,9 +78,9 @@ class OBVDivergenceSignal(SignalBase):
                 )
 
         low_indices = price_low[price_low].index
-        if len(low_indices) >= 2:
-            last_low_idx = low_indices[-1]
-            prev_low_idx = low_indices[-2]
+        for k in range(1, len(low_indices)):
+            last_low_idx = low_indices[k]
+            prev_low_idx = low_indices[k - 1]
             if (
                 close.loc[last_low_idx] < close.loc[prev_low_idx]
                 and obv_value.loc[last_low_idx] >= obv_value.loc[prev_low_idx]

@@ -264,12 +264,24 @@ class SignalValidator:
             if not entries:
                 continue
             n = len(entries)
-            rets_1 = [e["forward_returns"].get(1, np.nan) for e in entries]
-            rets_3 = [e["forward_returns"].get(3, np.nan) for e in entries]
-            rets_5 = [e["forward_returns"].get(5, np.nan) for e in entries]
-            rets_1 = [r for r in rets_1 if not np.isnan(r)]
-            rets_3 = [r for r in rets_3 if not np.isnan(r)]
-            rets_5 = [r for r in rets_5 if not np.isnan(r)]
+            def _signed_return(dir_: str, ret: float) -> float:
+                return -ret if dir_ == "sell" else ret
+
+            rets_1 = [
+                _signed_return(e["direction"], e["forward_returns"][1])
+                for e in entries
+                if not np.isnan(e["forward_returns"].get(1, np.nan))
+            ]
+            rets_3 = [
+                _signed_return(e["direction"], e["forward_returns"][3])
+                for e in entries
+                if not np.isnan(e["forward_returns"].get(3, np.nan))
+            ]
+            rets_5 = [
+                _signed_return(e["direction"], e["forward_returns"][5])
+                for e in entries
+                if not np.isnan(e["forward_returns"].get(5, np.nan))
+            ]
 
             if not rets_1:
                 continue
@@ -569,10 +581,16 @@ class SignalValidator:
                 "avg_ret_1": 0.0,
             }
 
-        rets_1 = [e["forward_returns"].get(1, np.nan) for e in entries]
-        rets_5 = [e["forward_returns"].get(5, np.nan) for e in entries]
-        rets_1_valid = [r for r in rets_1 if not np.isnan(r)]
-        rets_5_valid = [r for r in rets_5 if not np.isnan(r)]
+        rets_1_valid = [
+            (-e["forward_returns"][1] if e["direction"] == "sell" else e["forward_returns"][1])
+            for e in entries
+            if not np.isnan(e["forward_returns"].get(1, np.nan))
+        ]
+        rets_5_valid = [
+            (-e["forward_returns"][5] if e["direction"] == "sell" else e["forward_returns"][5])
+            for e in entries
+            if not np.isnan(e["forward_returns"].get(5, np.nan))
+        ]
 
         if not rets_1_valid:
             return {

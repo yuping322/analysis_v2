@@ -519,3 +519,24 @@ __all__ = [
 # `import *` 存根，由存根把本模块拉起来——那让 factors 静态依赖了 signals。
 # 现在改由本包自己触发，谁 import signals 谁就拿到这批因子。
 from . import signal_factors as _signal_factors
+
+# 正交 Alpha、非传统量价桥接与实盘分钟级执行/结构信号 (P0-P3)
+from .intraday_execution import (
+    IntradayORBSignal,
+    IntradayVWAPExecutor,
+    IntradayVWAPReversionSignal,
+)
+from .intraday_t0_optimizer import (
+    AShareBuyExecutionPolicy,
+    T0IntradayBacktester,
+)
+from .non_price_bridges import (
+    ConsensusRevisionBridgeSignal,
+    InstitutionalAbsorptionSignal,
+    RelativeStrengthBreakoutSignal,
+)
+from .orthogonal_alpha import (
+    CapitalGainOverhangSignal,
+    GapDriftPEADSignal,
+    SmartMoneyAccumulationSignal,
+)

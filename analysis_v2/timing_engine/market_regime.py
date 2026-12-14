@@ -23,6 +23,17 @@ class RegimeResult:
     bb_width: float
     atr_pct: float
     window: int
+    trend_direction: int = 0  # +1 上升趋势, -1 下跌趋势, 0 中性
+
+
+@dataclass
+class VolatilityGateState:
+    """通用无量纲风险门控输出（无硬编码绝对阈值）。"""
+
+    position_scale: float       # 连续仓位缩放系数 [min_scale, 1.0]
+    vol_percentile: float       # 当前20日实现波动率在过去252日中的分位 [0, 1]
+    trend_direction: int        # 长期趋势方向 (+1 上行 / -1 下行 / 0 中性)
+    allow_long_mean_reversion: bool  # 下行趋势且高波动时禁止普通左侧抄底
 
 
 TRENDING_SIGNALS = [
@@ -131,8 +142,20 @@ class RegimeDetector:
         else:
             regime = Regime.RANGING
 
+        trend_dir = 0
+        if len(closes) >= self.adx_window + 1:
+            if avg_up > avg_dn * 1.15:
+                trend_dir = 1
+            elif avg_dn > avg_up * 1.15:
+                trend_dir = -1
+
         return RegimeResult(
-            regime=regime, adx=adx, bb_width=bb_width, atr_pct=atr_pct, window=window
+            regime=regime,
+            adx=adx,
+            bb_width=bb_width,
+            atr_pct=atr_pct,
+            window=window,
+            trend_direction=trend_dir,
         )
 
     @staticmethod
@@ -146,4 +169,76 @@ class RegimeDetector:
             f"ADX={rr.adx:.1f}  BB={rr.bb_width:.3f}  "
             f"ATR%={rr.atr_pct:.2f}%  "
             f"激活信号: {len(active)}"
+        )
+
+
+class VolatilityTargetGate:
+    """通用无参数过拟合门控：基于滚动波动率分位 + 长期趋势方向的连续仓位缩放。
+
+    第一性原理：
+    - 不用绝对阈值（如 ATR>4%），改用 20 日波动率在过去 252 日中的相对分位；
+    - 高波动期按目标波动率平滑降仓（Volatility Targeting）；
+    - 长期均线斜率/位置向下时，平滑压低多头仓位并拦截普通左侧反转信号。
+    """
+
+    def __init__(
+        self,
+        vol_window: int = 20,
+        rank_window: int = 252,
+        trend_window: int = 60,
+        target_ann_vol: float = 0.18,
+        min_scale: float = 0.2,
+    ):
+        self.vol_window = vol_window
+        self.rank_window = rank_window
+        self.trend_window = trend_window
+        self.target_ann_vol = target_ann_vol
+        self.min_scale = min_scale
+
+    def evaluate(self, closes: np.ndarray | list[float]) -> VolatilityGateState:
+        arr = np.asarray(closes, dtype=float)
+        arr = arr[np.isfinite(arr)]
+        if len(arr) < self.vol_window + 2:
+            return VolatilityGateState(1.0, 0.5, 0, True)
+
+        rets = np.diff(arr) / np.where(arr[:-1] > 0, arr[:-1], 1.0)
+        n_r = len(rets)
+        # 滚动 20 日年化波动率
+        if n_r < self.vol_window:
+            return VolatilityGateState(1.0, 0.5, 0, True)
+
+        cur_vol = float(np.std(rets[-self.vol_window :], ddof=1) * np.sqrt(252.0))
+        # 过去 rank_window 个交易日的滚动波动率分布
+        hist_start = max(self.vol_window, n_r - self.rank_window)
+        hist_vols = [
+            float(np.std(rets[i - self.vol_window : i], ddof=1) * np.sqrt(252.0))
+            for i in range(hist_start, n_r + 1)
+        ]
+        vol_pct = float(np.mean([v <= cur_vol for v in hist_vols])) if hist_vols else 0.5
+
+        # 长期趋势方向
+        t_win = min(self.trend_window, len(arr))
+        ma_long = float(np.mean(arr[-t_win:]))
+        if arr[-1] > ma_long * 1.005:
+            trend_dir = 1
+        elif arr[-1] < ma_long * 0.995:
+            trend_dir = -1
+        else:
+            trend_dir = 0
+
+        # 连续波动率目标缩放
+        vol_scale = self.target_ann_vol / max(cur_vol, 1e-4)
+        if trend_dir == -1:
+            vol_scale *= 0.5
+        elif trend_dir == 0:
+            vol_scale *= 0.8
+        pos_scale = float(np.clip(vol_scale, self.min_scale, 1.0))
+
+        # 下行趋势且波动率处于高位（前 30%）时，禁止普通左侧均值回归接飞刀
+        allow_mr = not (trend_dir == -1 and vol_pct >= 0.70)
+        return VolatilityGateState(
+            position_scale=pos_scale,
+            vol_percentile=vol_pct,
+            trend_direction=trend_dir,
+            allow_long_mean_reversion=allow_mr,
         )
