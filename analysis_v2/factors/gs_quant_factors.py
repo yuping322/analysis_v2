@@ -95,23 +95,126 @@ def gs_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
     return result
 
 
-def gs_partial_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
+def gs_partial_autocorrelation_wrapper(
+    close: pd.Series, lags: int = 5, window: int = 60
+) -> pd.Series:
+    """PIT-safe rolling partial/lagged autocorrelation (fixes full-sample broadcast)."""
     returns = close.pct_change(fill_method=None).dropna()
-    try:
-        from statsmodels.tsa.stattools import pacf as statsmodels_pacf
-
-        pacf_values = statsmodels_pacf(returns, nlags=lags)
-        result = pd.Series(pacf_values[lags], index=returns.index)
-    except Exception as e:
-        logger.debug(
-            "gs_partial_autocorrelation_wrapper: statsmodels failed, using fallback: %s",
-            e,
-        )
-        result = returns.rolling(window=lags * 2 + 1).apply(
-            lambda x: pd.Series(x).autocorr(lag=lags), raw=False
-        )
+    win = max(window, lags * 3 + 2)
+    result = returns.rolling(window=win, min_periods=max(lags * 2 + 1, 12)).apply(
+        lambda x: pd.Series(x).autocorr(lag=lags), raw=False
+    )
     result.name = "partial_autocorrelation"
     return result
+
+
+
+# ── PIT-safe rolling wrappers (fix lookahead scalar broadcast) ──────────
+
+def gs_cagr_rolling_wrapper(
+    close: pd.Series, window: int = 120, annualization_factor: int = 252
+) -> pd.Series:
+    """PIT-safe rolling CAGR over trailing `window` trading days."""
+    prev = close.shift(window)
+    ratio = close / prev.replace(0, np.nan)
+    return ratio.where(ratio > 0).pow(annualization_factor / float(window)) - 1.0
+
+
+def gs_max_drawdown_rolling_wrapper(close: pd.Series, window: int = 120) -> pd.Series:
+    """PIT-safe rolling maximum drawdown over trailing `window` trading days."""
+    def _mdd(arr: np.ndarray) -> float:
+        if len(arr) < 2 or np.isnan(arr).any():
+            return np.nan
+        cmax = np.maximum.accumulate(arr)
+        if np.any(cmax <= 0):
+            return np.nan
+        return float(np.min((arr - cmax) / cmax))
+    return close.rolling(window=window, min_periods=min(20, window)).apply(_mdd, raw=True)
+
+
+def gs_calmar_rolling_wrapper(
+    close: pd.Series, window: int = 120, annualization_factor: int = 252
+) -> pd.Series:
+    """PIT-safe rolling Calmar ratio = rolling CAGR / |rolling MaxDD|."""
+    cagr = gs_cagr_rolling_wrapper(close, window=window, annualization_factor=annualization_factor)
+    mdd = gs_max_drawdown_rolling_wrapper(close, window=window)
+    return cagr / mdd.replace(0.0, np.nan)
+
+
+def gs_mar_rolling_wrapper(
+    close: pd.Series, window: int = 120, annualization_factor: int = 252
+) -> pd.Series:
+    """PIT-safe rolling MAR ratio."""
+    return gs_calmar_rolling_wrapper(close, window=window, annualization_factor=annualization_factor)
+
+
+def gs_drawdown_series_rolling_wrapper(close: pd.Series, window: int = 120) -> pd.Series:
+    """PIT-safe trailing-window drawdown from rolling peak (start-date invariant)."""
+    peak = close.rolling(window=window, min_periods=1).max()
+    return (close - peak) / peak.replace(0.0, np.nan)
+
+
+def gs_drawdown_duration_rolling_wrapper(close: pd.Series, window: int = 120) -> pd.Series:
+    """PIT-safe rolling max drawdown duration (days) within trailing `window`."""
+    def _dd_dur(arr: np.ndarray) -> float:
+        if len(arr) < 2 or np.isnan(arr).any():
+            return np.nan
+        cmax = np.maximum.accumulate(arr)
+        dd = arr - cmax
+        best = 0
+        cur = 0
+        for v in dd:
+            if v < 0:
+                cur += 1
+                if cur > best:
+                    best = cur
+            else:
+                cur = 0
+        return float(best)
+    return close.rolling(window=window, min_periods=min(20, window)).apply(_dd_dur, raw=True)
+
+
+def gs_average_drawdown_rolling_wrapper(close: pd.Series, window: int = 120) -> pd.Series:
+    """PIT-safe rolling average drawdown depth within trailing `window`."""
+    def _avg_dd(arr: np.ndarray) -> float:
+        if len(arr) < 2 or np.isnan(arr).any():
+            return np.nan
+        cmax = np.maximum.accumulate(arr)
+        if np.any(cmax <= 0):
+            return np.nan
+        dd = (arr - cmax) / cmax
+        neg = dd[dd < 0]
+        return float(np.mean(neg)) if len(neg) > 0 else 0.0
+    return close.rolling(window=window, min_periods=min(20, window)).apply(_avg_dd, raw=True)
+
+
+def gs_average_recovery_time_rolling_wrapper(close: pd.Series, window: int = 120) -> pd.Series:
+    """PIT-safe rolling average recovery time (days) within trailing `window`."""
+    def _avg_rec(arr: np.ndarray) -> float:
+        if len(arr) < 2 or np.isnan(arr).any():
+            return np.nan
+        rec = []
+        in_dd = False
+        start_i = 0
+        peak = arr[0]
+        for i, px in enumerate(arr):
+            if px > peak:
+                peak = px
+            if px < peak:
+                if not in_dd:
+                    in_dd = True
+                    start_i = i
+            else:
+                if in_dd:
+                    rec.append(i - start_i)
+                    in_dd = False
+        return float(np.mean(rec)) if rec else 0.0
+    return close.rolling(window=window, min_periods=min(20, window)).apply(_avg_rec, raw=True)
+
+
+def gs_cumulative_returns_rolling_wrapper(close: pd.Series, window: int = 252) -> pd.Series:
+    """PIT-safe rolling cumulative return over trailing `window` trading days (start-date invariant)."""
+    return close / close.shift(window).replace(0.0, np.nan) - 1.0
 
 
 # ── 风险度量 ────────────────────────────────────────────────────
@@ -156,7 +259,7 @@ FactorRegistry.register(
 
 FactorRegistry.register(
     "gs_calmar_ratio",
-    gs.gs_calmar_ratio,
+    gs_calmar_rolling_wrapper,
     inputs=["close"],
     category="gs_quant",
     description="Calmar 比率",
@@ -176,7 +279,7 @@ FactorRegistry.register(
 
 FactorRegistry.register(
     "gs_mar_ratio",
-    gs.gs_mar_ratio,
+    gs_mar_rolling_wrapper,
     inputs=["close"],
     category="gs_quant",
     description="MAR 比率",
@@ -216,7 +319,7 @@ FactorRegistry.register(
 
 FactorRegistry.register(
     "gs_max_drawdown",
-    gs.gs_max_drawdown,
+    gs_max_drawdown_rolling_wrapper,
     inputs=["close"],
     category="gs_quant",
     description="最大回撤",
@@ -236,7 +339,7 @@ FactorRegistry.register(
 
 FactorRegistry.register(
     "gs_cagr",
-    gs.gs_cagr,
+    gs_cagr_rolling_wrapper,
     inputs=["close"],
     category="gs_quant",
     description="复合年化增长率",
@@ -578,7 +681,7 @@ class GSRollingSortinoFactor(FactorBase):
 
 FactorRegistry.register(
     "gs_drawdown_series",
-    gs.gs_drawdown_series,
+    gs_drawdown_series_rolling_wrapper,
     inputs=["close"],
     category="gs_quant",
     description="回撤序列",
@@ -597,7 +700,7 @@ FactorRegistry.register(
 
 FactorRegistry.register(
     "gs_drawdown_duration",
-    gs.gs_drawdown_duration,
+    gs_drawdown_duration_rolling_wrapper,
     inputs=["close"],
     category="gs_quant",
     description="最长回撤时长",
@@ -617,7 +720,7 @@ FactorRegistry.register(
 
 FactorRegistry.register(
     "gs_average_drawdown",
-    gs.gs_average_drawdown,
+    gs_average_drawdown_rolling_wrapper,
     inputs=["close"],
     category="gs_quant",
     description="平均回撤深度",
@@ -637,7 +740,7 @@ FactorRegistry.register(
 
 FactorRegistry.register(
     "gs_average_recovery_time",
-    gs.gs_average_recovery_time,
+    gs_average_recovery_time_rolling_wrapper,
     inputs=["close"],
     category="gs_quant",
     description="平均恢复时间",
@@ -757,7 +860,7 @@ FactorRegistry.register(
 
 FactorRegistry.register(
     "gs_cumulative_returns",
-    gs.gs_cumulative_returns,
+    gs_cumulative_returns_rolling_wrapper,
     inputs=["close"],
     category="gs_quant",
     description="累计收益率",

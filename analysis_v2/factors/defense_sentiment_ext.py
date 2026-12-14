@@ -171,5 +171,5 @@ class SentCompositeFactor(FactorBase):
         # Only limit_proximity available in single-stock mode
         ret = df["close"].pct_change(fill_method=None).abs()
         limit_prox = 0.1 - ret
-        result = limit_prox.rank(pct=True)
+        result = limit_prox.rolling(120, min_periods=20).rank(pct=True)
         return _trim_result(result, count)

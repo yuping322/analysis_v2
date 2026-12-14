@@ -280,7 +280,7 @@ class DefenseCompositeFactor(FactorBase):
                     symbol, end_date=end_date, count=count
                 )
                 if not s.empty and s.notna().sum() > 5:
-                    sub_series.append(s.rank(pct=True))
+                    sub_series.append(s.rolling(120, min_periods=20).rank(pct=True))
             except Exception:
                 continue
         if len(sub_series) < 2:
@@ -308,11 +308,9 @@ class DefenseCompositeZFactor(FactorBase):
         ).compute(symbol, end_date=end_date, count=count)
         if dc.empty or dc.notna().sum() < 5:
             return pd.Series(dtype=float)
-        mean = dc.mean()
-        std = dc.std()
-        if std == 0 or np.isnan(std):
-            return pd.Series(dtype=float, index=dc.index)
-        return (dc - mean) / std
+        mean = dc.rolling(120, min_periods=20).mean()
+        std = dc.rolling(120, min_periods=20).std()
+        return (dc - mean) / std.replace(0.0, np.nan)
 
 
 # ── 3. growth_composite ───────────────────────────────────────

@@ -146,7 +146,7 @@ def rank(data: pd.Series | pd.DataFrame) -> pd.Series | pd.DataFrame:
     """
     if isinstance(data, pd.DataFrame):
         return data.rank(axis=1, pct=True)
-    return data.expanding().rank(pct=True)
+    return data.rolling(60, min_periods=10).rank(pct=True)
 
 
 def signed_power(series: pd.Series, exp: float) -> pd.Series:
@@ -187,7 +187,7 @@ def scale(series: pd.Series, target_sum: float = 1.0) -> pd.Series:
     of |x|, so the value at day T only depends on data up to and including
     T (fixed same look-ahead bug class as rank(), see P0-1).
     """
-    total = series.abs().expanding().sum()
+    total = series.abs().rolling(60, min_periods=10).sum()
     return safe_divide(series * target_sum, total)
 
 
@@ -366,7 +366,7 @@ class Alpha101_001(FactorBase):
         x = _ternary(cond, std_ret, close)
         x = signed_power(x, 2.0)
         result = ts_argmax(x, 5)
-        result = result.expanding().rank(pct=True) - 0.5
+        result = result.rolling(60, min_periods=10).rank(pct=True) - 0.5
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -404,8 +404,8 @@ class Alpha101_002(FactorBase):
         close = df["close"].astype(float)
         opn = df["open"].astype(float)
 
-        x = delta(log(vol), 2).expanding().rank(pct=True)
-        y = safe_divide(close - opn, opn).expanding().rank(pct=True)
+        x = delta(log(vol), 2).rolling(60, min_periods=10).rank(pct=True)
+        y = safe_divide(close - opn, opn).rolling(60, min_periods=10).rank(pct=True)
         result = -1 * correlation(x, y, 6)
 
         if end_date:
@@ -442,7 +442,7 @@ class Alpha101_003(FactorBase):
         vol = df["volume"].astype(float)
 
         result = -1 * correlation(
-            opn.expanding().rank(pct=True), vol.expanding().rank(pct=True), 10
+            opn.rolling(60, min_periods=10).rank(pct=True), vol.rolling(60, min_periods=10).rank(pct=True), 10
         )
 
         if end_date:
@@ -476,7 +476,7 @@ class Alpha101_004(FactorBase):
             return pd.Series(dtype=float)
 
         low = df["low"].astype(float)
-        result = -1 * ts_rank(low.expanding().rank(pct=True), 9)
+        result = -1 * ts_rank(low.rolling(60, min_periods=10).rank(pct=True), 9)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -589,7 +589,7 @@ class Alpha101_010(FactorBase):
         cond1 = min_d > 0
         cond2 = max_d < 0
         inner = _ternary(cond1, d, _ternary(cond2, d, -1 * d))
-        result = inner.expanding().rank(pct=True)
+        result = inner.rolling(60, min_periods=10).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -658,10 +658,10 @@ class Alpha101_007(FactorBase):
         opn = df["open"].astype(float)
 
         result = (
-            (2.21 * close.expanding().rank(pct=True))
-            - (0.51 * ts_rank(close, 9).expanding().rank(pct=True))
-            - (1.6 * delta(close, 6).expanding().rank(pct=True))
-            - (1.2 * ts_rank(opn, 9).expanding().rank(pct=True))
+            (2.21 * close.rolling(60, min_periods=10).rank(pct=True))
+            - (0.51 * ts_rank(close, 9).rolling(60, min_periods=10).rank(pct=True))
+            - (1.6 * delta(close, 6).rolling(60, min_periods=10).rank(pct=True))
+            - (1.2 * ts_rank(opn, 9).rolling(60, min_periods=10).rank(pct=True))
         )
 
         if end_date:
@@ -814,8 +814,8 @@ class Alpha101_013(FactorBase):
         volume = df["volume"].astype(float)
 
         result = -1 * covariance(
-            close.expanding().rank(pct=True), volume.expanding().rank(pct=True), 6
-        ).expanding().rank(pct=True)
+            close.rolling(60, min_periods=10).rank(pct=True), volume.rolling(60, min_periods=10).rank(pct=True), 6
+        ).rolling(60, min_periods=10).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -851,7 +851,7 @@ class Alpha101_014(FactorBase):
         volume = df["volume"].astype(float)
 
         result = -1 * correlation(
-            high.expanding().rank(pct=True), volume.expanding().rank(pct=True), 18
+            high.rolling(60, min_periods=10).rank(pct=True), volume.rolling(60, min_periods=10).rank(pct=True), 18
         )
 
         if end_date:
@@ -885,7 +885,7 @@ class Alpha101_015(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        result = -1 * ts_rank(ts_mean(close, 50).expanding().rank(pct=True), 47)
+        result = -1 * ts_rank(ts_mean(close, 50).rolling(60, min_periods=10).rank(pct=True), 47)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -953,7 +953,7 @@ class Alpha101_017(FactorBase):
             return pd.Series(dtype=float)
 
         close = df["close"].astype(float)
-        result = -1 * ts_max(abs_val(delta(close, 4)).expanding().rank(pct=True), 4)
+        result = -1 * ts_max(abs_val(delta(close, 4)).rolling(60, min_periods=10).rank(pct=True), 4)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -992,7 +992,7 @@ class Alpha101_018(FactorBase):
         close = df["close"].astype(float)
 
         hl_sqrt = (high * low) ** 0.5
-        result = -1 * signed_power(ts_max(hl_sqrt - close, 16), 1).expanding().rank(
+        result = -1 * signed_power(ts_max(hl_sqrt - close, 16), 1).rolling(60, min_periods=10).rank(
             pct=True
         )
 
@@ -1028,8 +1028,8 @@ class Alpha101_019(FactorBase):
 
         close = df["close"].astype(float)
         result = (
-            delta(close, 7).expanding().rank(pct=True)
-            ** ts_rank(delay(close, 37), 5).expanding().rank(pct=True)
+            delta(close, 7).rolling(60, min_periods=10).rank(pct=True)
+            ** ts_rank(delay(close, 37), 5).rolling(60, min_periods=10).rank(pct=True)
         ) * -1
 
         if end_date:
@@ -1065,7 +1065,7 @@ class Alpha101_020(FactorBase):
         open_ = df["open"].astype(float)
         close = df["close"].astype(float)
 
-        result = -1 * (open_ - delay(close, 4)).expanding().rank(pct=True)
+        result = -1 * (open_ - delay(close, 4)).rolling(60, min_periods=10).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1103,7 +1103,7 @@ class Alpha101_021(FactorBase):
         cond = ret < 0
         x = _ternary(cond, std_ret, close)
         x = signed_power(x, 2.0)
-        result = (ts_argmax(x, 20).expanding().rank(pct=True) - 1) * -1
+        result = (ts_argmax(x, 20).rolling(60, min_periods=10).rank(pct=True) - 1) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1138,9 +1138,9 @@ class Alpha101_022(FactorBase):
         high = df["high"].astype(float)
         close = df["close"].astype(float)
 
-        result = (-1 * (high - ts_mean(close, 2)).expanding().rank(pct=True)) * (
+        result = (-1 * (high - ts_mean(close, 2)).rolling(60, min_periods=10).rank(pct=True)) * (
             high - close
-        ).expanding().rank(pct=True)
+        ).rolling(60, min_periods=10).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1175,8 +1175,8 @@ class Alpha101_023(FactorBase):
         close = df["close"].astype(float)
         ret = returns(close)
 
-        result = signed_power((-1 * ret).expanding().rank(pct=True), 3) + (
-            -1 * close.expanding().rank(pct=True)
+        result = signed_power((-1 * ret).rolling(60, min_periods=10).rank(pct=True), 3) + (
+            -1 * close.rolling(60, min_periods=10).rank(pct=True)
         )
 
         if end_date:
@@ -1252,9 +1252,9 @@ class Alpha101_025(FactorBase):
 
         result = (
             ts_sum(delay(ret, 10), 10)
-            .expanding()
+            .rolling(60, min_periods=10)
             .rank(pct=True)
-            .expanding()
+            .rolling(60, min_periods=10)
             .rank(pct=True)
             * -1
         )
@@ -1297,7 +1297,7 @@ class Alpha101_026(FactorBase):
 
         result = (
             -1
-            * delta(close, 3).expanding().rank(pct=True)
+            * delta(close, 3).rolling(60, min_periods=10).rank(pct=True)
             * correlation(open_, volume, 10)
         )
 
@@ -1338,8 +1338,8 @@ class Alpha101_027(FactorBase):
         volume = df["volume"].astype(float)
 
         result = (
-            (delay(high - low, 9).expanding().rank(pct=True))
-            ** ts_rank(volume, 3).expanding().rank(pct=True)
+            (delay(high - low, 9).rolling(60, min_periods=10).rank(pct=True))
+            ** ts_rank(volume, 3).rolling(60, min_periods=10).rank(pct=True)
         ) * -1
 
         if end_date:
@@ -1376,7 +1376,7 @@ class Alpha101_028(FactorBase):
         volume = df["volume"].astype(float)
 
         result = -1 * correlation(
-            open_.expanding().rank(pct=True), volume.expanding().rank(pct=True), 7
+            open_.rolling(60, min_periods=10).rank(pct=True), volume.rolling(60, min_periods=10).rank(pct=True), 7
         )
 
         if end_date:
@@ -1414,7 +1414,7 @@ class Alpha101_029(FactorBase):
         volume = df["volume"].astype(float)
 
         result = (
-            (ts_sum(-(open_ - close), 4) / delay(volume, 4)).expanding().rank(pct=True)
+            (ts_sum(-(open_ - close), 4) / delay(volume, 4)).rolling(60, min_periods=10).rank(pct=True)
         )
 
         if end_date:
@@ -1451,9 +1451,9 @@ class Alpha101_030(FactorBase):
 
         result = (
             -1
-            * ts_rank(close.expanding().rank(pct=True), 10)
+            * ts_rank(close.rolling(60, min_periods=10).rank(pct=True), 10)
             * delta(close, 5)
-            * (safe_divide(close, delay(close, 5)) - 1).expanding().rank(pct=True)
+            * (safe_divide(close, delay(close, 5)) - 1).rolling(60, min_periods=10).rank(pct=True)
         )
 
         if end_date:
@@ -1488,7 +1488,7 @@ class Alpha101_031(FactorBase):
 
         close = df["close"].astype(float)
 
-        result = -1 * delay(close, 5).expanding().rank(pct=True) * delta(close, 20) * -1
+        result = -1 * delay(close, 5).rolling(60, min_periods=10).rank(pct=True) * delta(close, 20) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -1527,8 +1527,8 @@ class Alpha101_032(FactorBase):
 
         result = (
             -1
-            * ts_rank(open_, 10).expanding().rank(pct=True)
-            * abs_val(delta(close, 3)).expanding().rank(pct=True)
+            * ts_rank(open_, 10).rolling(60, min_periods=10).rank(pct=True)
+            * abs_val(delta(close, 3)).rolling(60, min_periods=10).rank(pct=True)
             * -1
         )
 
@@ -1567,7 +1567,7 @@ class Alpha101_033(FactorBase):
 
         result = (
             (1.5 * scale(scale(close, 2), 1))
-            + (abs_val(delta(close, 16)).expanding().rank(pct=True))
+            + (abs_val(delta(close, 16)).rolling(60, min_periods=10).rank(pct=True))
             + (0.5 * scale(scale(open_, 2), 1))
             - (3 * ts_min(close, 4))
         ) * -1
@@ -1643,7 +1643,7 @@ class Alpha101_035(FactorBase):
         result = (
             -1
             * ts_rank(abs_val(safe_divide(delta(close, 12), open_)), 20)
-            .expanding()
+            .rolling(60, min_periods=10)
             .rank(pct=True)
             * sign(delta(close, 12))
             * -1
@@ -1721,8 +1721,8 @@ class Alpha101_037(FactorBase):
         )
         result = (
             1
-            - range_ratio.expanding().rank(pct=True)
-            - delta(close, 3).expanding().rank(pct=True)
+            - range_ratio.rolling(60, min_periods=10).rank(pct=True)
+            - delta(close, 3).rolling(60, min_periods=10).rank(pct=True)
             + sign(scale(high, 6))
         ) * -1
 
@@ -1907,8 +1907,8 @@ class Alpha101_042(FactorBase):
         max_oc = ts_max(open_ - close, 3)
         result = (
             -1
-            * max_oc.expanding().rank(pct=True)
-            * max_oc.expanding().rank(pct=True)
+            * max_oc.rolling(60, min_periods=10).rank(pct=True)
+            * max_oc.rolling(60, min_periods=10).rank(pct=True)
             * -1
         )
 
@@ -1949,7 +1949,7 @@ class Alpha101_043(FactorBase):
             close - ts_max(close, 6), ts_max(close, 6) - ts_min(close, 6)
         )
         result = (
-            -1 * sign(range_ratio.expanding().rank(pct=True)) * (close - open_) * -1
+            -1 * sign(range_ratio.rolling(60, min_periods=10).rank(pct=True)) * (close - open_) * -1
         )
 
         if end_date:
@@ -1989,7 +1989,7 @@ class Alpha101_044(FactorBase):
         close_rank = ts_rank(close, 10)
         corr_val = correlation(vol_rank, close_rank, 10)
         decayed = decay_linear(corr_val, 10)
-        result = -1 * ts_rank(decayed, 10).expanding().rank(pct=True)
+        result = -1 * ts_rank(decayed, 10).rolling(60, min_periods=10).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -2026,7 +2026,7 @@ class Alpha101_045(FactorBase):
 
         result = (
             -1
-            * abs_val(delta(close, 4)).expanding().rank(pct=True)
+            * abs_val(delta(close, 4)).rolling(60, min_periods=10).rank(pct=True)
             * (close - open_)
             * -1
         )
@@ -2066,7 +2066,7 @@ class Alpha101_046(FactorBase):
         result = (
             -1
             * sign(delta(close, 4))
-            * ts_max(abs_val(delta(close, 4)).expanding().rank(pct=True), 5)
+            * ts_max(abs_val(delta(close, 4)).rolling(60, min_periods=10).rank(pct=True), 5)
             * -1
         )
 
@@ -2105,7 +2105,7 @@ class Alpha101_047(FactorBase):
 
         result = (
             -1
-            * (safe_divide(1, close).expanding().rank(pct=True) * (close - open_))
+            * (safe_divide(1, close).rolling(60, min_periods=10).rank(pct=True) * (close - open_))
             * -1
         )
 
@@ -2142,7 +2142,7 @@ class Alpha101_048(FactorBase):
         close = df["close"].astype(float)
 
         result = (
-            -1 * ts_max(abs_val(delta(close, 3)).expanding().rank(pct=True), 4) * -1
+            -1 * ts_max(abs_val(delta(close, 3)).rolling(60, min_periods=10).rank(pct=True), 4) * -1
         )
 
         if end_date:
@@ -2359,7 +2359,7 @@ class Alpha101_054(FactorBase):
         result = (
             -1
             * sign(delta(close, 7))
-            * ts_min(abs_val(delta(close, 7)).expanding().rank(pct=True), 3)
+            * ts_min(abs_val(delta(close, 7)).rolling(60, min_periods=10).rank(pct=True), 3)
             * -1
         )
 
@@ -2464,8 +2464,8 @@ class Alpha101_057(FactorBase):
         close = df["close"].astype(float)
 
         result = -(
-            ts_max(abs_val(delta(close, 5)).expanding().rank(pct=True), 3)
-            + abs_val(delta(close, 7)).expanding().rank(pct=True)
+            ts_max(abs_val(delta(close, 5)).rolling(60, min_periods=10).rank(pct=True), 3)
+            + abs_val(delta(close, 7)).rolling(60, min_periods=10).rank(pct=True)
         )
 
         if end_date:
@@ -2539,7 +2539,7 @@ class Alpha101_059(FactorBase):
         result = (
             -1
             * ts_rank(abs_val(volume), 20)
-            * (1 - safe_divide(close, open_).expanding().rank(pct=True))
+            * (1 - safe_divide(close, open_).rolling(60, min_periods=10).rank(pct=True))
         )
 
         if end_date:
@@ -2652,8 +2652,8 @@ class Alpha101_062(FactorBase):
         result = (
             -1
             * (
-                abs_val(safe_divide(ts_sum(close, 7), close)).expanding().rank(pct=True)
-                * (1 - ts_rank(volume, 9).expanding().rank(pct=True))
+                abs_val(safe_divide(ts_sum(close, 7), close)).rolling(60, min_periods=10).rank(pct=True)
+                * (1 - ts_rank(volume, 9).rolling(60, min_periods=10).rank(pct=True))
             )
             * -1
         )
@@ -2766,7 +2766,7 @@ class Alpha101_065(FactorBase):
         result = (
             -1
             * sign(delta(close, 7))
-            * ts_rank(ts_min(abs_val(delta(close, 7)).expanding().rank(pct=True), 3), 3)
+            * ts_rank(ts_min(abs_val(delta(close, 7)).rolling(60, min_periods=10).rank(pct=True), 3), 3)
             * -1
         )
 
@@ -2807,7 +2807,7 @@ class Alpha101_066(FactorBase):
 
         result = (
             -1
-            * ts_rank(close, 5).expanding().rank(pct=True)
+            * ts_rank(close, 5).rolling(60, min_periods=10).rank(pct=True)
             * ts_rank(safe_divide(volume, ts_mean(volume, 20)), 5)
         )
 
@@ -2849,7 +2849,7 @@ class Alpha101_067(FactorBase):
 
         result = (
             -1
-            * ts_rank(volume, 5).expanding().rank(pct=True)
+            * ts_rank(volume, 5).rolling(60, min_periods=10).rank(pct=True)
             * ts_rank(safe_divide(close, open_), 5)
         )
 
@@ -3515,8 +3515,8 @@ class Alpha101_083(FactorBase):
         volume = df["volume"].astype(float)
 
         result = -1 * covariance(
-            high.expanding().rank(pct=True), volume.expanding().rank(pct=True), 5
-        ).expanding().rank(pct=True)
+            high.rolling(60, min_periods=10).rank(pct=True), volume.rolling(60, min_periods=10).rank(pct=True), 5
+        ).rolling(60, min_periods=10).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4734,7 +4734,7 @@ class Alpha191_006(FactorBase):
         high = df["high"].astype(float)
 
         x = opn * 0.85 + high * 0.15
-        result = sign(delta(x, 4)).expanding().rank(pct=True) * -1
+        result = sign(delta(x, 4)).rolling(60, min_periods=10).rank(pct=True) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4772,9 +4772,9 @@ class Alpha191_007(FactorBase):
 
         diff = vw - close
         result = (
-            ts_max(diff, 3).expanding().rank(pct=True)
-            + ts_min(diff, 3).expanding().rank(pct=True)
-        ) * delta(volume, 3).expanding().rank(pct=True)
+            ts_max(diff, 3).rolling(60, min_periods=10).rank(pct=True)
+            + ts_min(diff, 3).rolling(60, min_periods=10).rank(pct=True)
+        ) * delta(volume, 3).rolling(60, min_periods=10).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4811,7 +4811,7 @@ class Alpha191_008(FactorBase):
         vw = vwap(df)
 
         x = ((high + low) / 2) * 0.2 + vw * 0.8
-        result = delta(x, 4).expanding().rank(pct=True) * -1
+        result = delta(x, 4).rolling(60, min_periods=10).rank(pct=True) * -1
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4891,7 +4891,7 @@ class Alpha191_010(FactorBase):
 
         x = _ternary(ret < 0, std_ret, close)
         x = x**2
-        result = ts_max(x, 5).expanding().rank(pct=True)
+        result = ts_max(x, 5).rolling(60, min_periods=10).rank(pct=True)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -4927,8 +4927,8 @@ class Alpha191_011(FactorBase):
         close = df["close"].astype(float)
         vw = vwap(df)
 
-        rank1 = (openn - ts_mean(vw, 10)).expanding().rank(pct=True)
-        rank2 = abs_val(close - vw).expanding().rank(pct=True)
+        rank1 = (openn - ts_mean(vw, 10)).rolling(60, min_periods=10).rank(pct=True)
+        rank2 = abs_val(close - vw).rolling(60, min_periods=10).rank(pct=True)
         result = rank1 * (-1 * rank2)
 
         if end_date:
@@ -5070,7 +5070,7 @@ class Alpha191_015(FactorBase):
         vw = vwap(df)
 
         corr_val = correlation(ts_rank(volume, 5), ts_rank(vw, 5), 5)
-        result = -1 * ts_max(corr_val.expanding().rank(pct=True), 5)
+        result = -1 * ts_max(corr_val.rolling(60, min_periods=10).rank(pct=True), 5)
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]
@@ -5105,7 +5105,7 @@ class Alpha191_016(FactorBase):
         close = df["close"].astype(float)
         vw = vwap(df)
 
-        rank_val = (vw - ts_max(vw, 15)).expanding().rank(pct=True)
+        rank_val = (vw - ts_max(vw, 15)).rolling(60, min_periods=10).rank(pct=True)
         result = signed_power(rank_val, delta(close, 5))
 
         if end_date:
@@ -5369,11 +5369,11 @@ class Alpha191_023(FactorBase):
         vol_ratio = safe_divide(volume, ts_mean(volume, 20))
         decay = decay_linear(vol_ratio, 9)
         rank_val = (
-            (delta(close, 7) * (1 - decay.expanding().rank(pct=True)))
-            .expanding()
+            (delta(close, 7) * (1 - decay.rolling(60, min_periods=10).rank(pct=True)))
+            .rolling(60, min_periods=10)
             .rank(pct=True)
         )
-        result = -1 * rank_val * (1 + ts_sum(ret, 250).expanding().rank(pct=True))
+        result = -1 * rank_val * (1 + ts_sum(ret, 250).rolling(60, min_periods=10).rank(pct=True))
 
         if end_date:
             result = result[result.index <= pd.Timestamp(end_date)]

@@ -49,22 +49,14 @@ def _robust_zscore(s: pd.Series, cap: float = 5.0) -> pd.Series:
     return (capped - capped.mean()) / (capped.std() + 1e-12)
 
 
-def _simple_robust_zscore(s: pd.Series) -> pd.Series:
-    """Simple MAD-based robust z-score (matches caching script's robust_zscore_series).
-
-    Caching script formula (compute_all_defense_factors.py):
-        med = s.median()
-        mad = (s - med).abs().median() * 1.4826
-        if mad == 0 or np.isnan(mad):
-            return (s - med) / (s.std() + 1e-12)
-        return (s - med) / (mad + 1e-12)
-    """
+def _simple_robust_zscore(s: pd.Series, window: int = 120, min_periods: int = 20) -> pd.Series:
+    """PIT-safe rolling MAD-based robust z-score (fixes full-series lookahead bias)."""
     s = s.astype(float)
-    med = s.median()
-    mad = (s - med).abs().median() * 1.4826
-    if mad == 0 or np.isnan(mad):
-        return (s - med) / (s.std() + 1e-12)
-    return (s - med) / (mad + 1e-12)
+    med = s.rolling(window=window, min_periods=min_periods).median()
+    mad = (s - med).abs().rolling(window=window, min_periods=min_periods).median() * 1.4826
+    std = s.rolling(window=window, min_periods=min_periods).std()
+    scale = mad.where(mad > 1e-12, std)
+    return (s - med) / (scale + 1e-12)
 
 
 def _compute_vol_60(close: pd.Series) -> pd.Series:
@@ -175,8 +167,8 @@ class DefenseAccrualProxyFactor(FactorBase):
             return pd.Series(dtype=float)
         mom_20 = df["close"].pct_change(20, fill_method=None)
         vol_ma20 = df["volume"].rolling(20).mean()
-        price_rank = mom_20.rank(pct=True)
-        vol_rank = (df["volume"] / vol_ma20.replace(0, np.nan)).rank(pct=True)
+        price_rank = mom_20.rolling(120, min_periods=20).rank(pct=True)
+        vol_rank = (df["volume"] / vol_ma20.replace(0, np.nan)).rolling(120, min_periods=20).rank(pct=True)
         result = price_rank - vol_rank
         return _trim_result(result, count)
 
@@ -200,7 +192,7 @@ class DefenseQualityRawFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 300
+        fetch_count = max(count + 200, 450) if count else 450
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="none"
         )
@@ -208,7 +200,7 @@ class DefenseQualityRawFactor(FactorBase):
             return pd.Series(dtype=float)
         # Caching script formula: -robust_zscore(vol_60.ffill().fillna(0))
         vol_60 = df["close"].pct_change().rolling(window=60).std(ddof=0)
-        v60_ffill = vol_60.ffill().fillna(0)
+        v60_ffill = vol_60.ffill()
         result = -_simple_robust_zscore(v60_ffill)
         return _trim_result(result, count)
 
@@ -231,7 +223,7 @@ class DefensePriceStabilityFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 300
+        fetch_count = max(count + 200, 450) if count else 450
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="none"
         )
@@ -239,7 +231,7 @@ class DefensePriceStabilityFactor(FactorBase):
             return pd.Series(dtype=float)
         # Caching script formula: 1/(1+|robust_zscore(vol_60.ffill().fillna(0))|)
         vol_60 = df["close"].pct_change().rolling(window=60).std(ddof=0)
-        v60_ffill = vol_60.ffill().fillna(0)
+        v60_ffill = vol_60.ffill()
         z = _simple_robust_zscore(v60_ffill)
         result = 1.0 / (1.0 + z.abs())
         return _trim_result(result, count)
@@ -264,7 +256,7 @@ class DimQualityFactor(FactorBase):
 
     def compute(self, symbol: str, end_date: str | None = None, **kwargs) -> pd.Series:
         count = kwargs.get("count")
-        fetch_count = max(count + WARMUP_MARGIN, 250) if count else 300
+        fetch_count = max(count + 200, 450) if count else 450
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=fetch_count, adjust="none"
         )
@@ -276,11 +268,11 @@ class DimQualityFactor(FactorBase):
 
         # 子因子 1: defense_profitability — (rets>0).rolling(20).mean() (no centering)
         dp = (rets > 0).rolling(window=20, min_periods=5).mean()
-        dp_ffill = dp.ffill().fillna(0)
+        dp_ffill = dp.ffill()
 
         # 子因子 2: defense_quality_raw = -robust_zscore(vol_60)
         vol_60 = rets.rolling(window=60).std(ddof=0)
-        v60_ffill = vol_60.ffill().fillna(0)
+        v60_ffill = vol_60.ffill()
         dqr = -_simple_robust_zscore(v60_ffill)
 
         # 子因子 3: defense_price_stability = 1/(1+|robust_zscore(vol_60)|)
@@ -291,8 +283,8 @@ class DimQualityFactor(FactorBase):
         combined = pd.DataFrame(
             {
                 "dp": _simple_robust_zscore(dp_ffill),
-                "dqr": _simple_robust_zscore(dqr.ffill().fillna(0)),
-                "dps": _simple_robust_zscore(dps.ffill().fillna(0)),
+                "dqr": _simple_robust_zscore(dqr.ffill()),
+                "dps": _simple_robust_zscore(dps.ffill()),
             }
         ).mean(axis=1, skipna=True)
 

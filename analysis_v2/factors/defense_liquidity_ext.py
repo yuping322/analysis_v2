@@ -184,7 +184,7 @@ class LiquidityTurnoverRankFactor(FactorBase):
         ).compute(symbol, end_date=end_date, count=count)
         if tr.empty:
             return pd.Series(dtype=float)
-        result = tr.rank(pct=True)
+        result = tr.rolling(120, min_periods=20).rank(pct=True)
         return _trim_result(result, count)
 
 
@@ -289,7 +289,7 @@ class LiquidityAmihudRankFactor(FactorBase):
         ).compute(symbol, end_date=end_date, count=count)
         if amihud.empty:
             return pd.Series(dtype=float)
-        result = amihud.rank(pct=True)
+        result = amihud.rolling(120, min_periods=20).rank(pct=True)
         return _trim_result(result, count)
 
 
