@@ -29,109 +29,59 @@ def align_datetime_index(
     return idx_a, idx_b
 
 
+from quant_core.evaluation.ic import (
+    cross_sectional_ic as _qc_cross_sectional_ic,
+    ic_ir as _qc_ic_ir,
+    ic_mean as _qc_ic_mean,
+    ic_positive_ratio as _qc_ic_positive_ratio,
+    ic_std as _qc_ic_std,
+)
+from quant_core.evaluation.significance import ic_significance as _qc_ic_significance
+
+
 def cross_sectional_ic(
     factor_panel: pd.DataFrame,
     returns_panel: pd.DataFrame,
     method: str = "rank",
     min_stocks: int = 5,
 ) -> pd.Series:
-    """计算截面IC序列，返回每个日期的IC值（缺失日期为NaN）"""
-    factor_panel.index, returns_panel.index = align_datetime_index(
-        factor_panel.index, returns_panel.index
+    """计算截面IC序列（委托给向量化 quant_core.evaluation.cross_sectional_ic）。"""
+    idx_f, idx_r = align_datetime_index(factor_panel.index, returns_panel.index)
+    f_in = factor_panel.set_axis(idx_f, axis=0)
+    r_in = returns_panel.set_axis(idx_r, axis=0)
+    return _qc_cross_sectional_ic(
+        f_in, r_in, method=method, min_observations=min_stocks
     )
-
-    common_dates = factor_panel.index.intersection(returns_panel.index)
-    common_symbols = factor_panel.columns.intersection(returns_panel.columns)
-    common_symbols = common_symbols.unique()
-
-    if len(common_dates) == 0 or len(common_symbols) == 0:
-        return pd.Series(dtype=float)
-
-    factor_aligned = factor_panel.loc[common_dates, common_symbols]
-    returns_aligned = returns_panel.loc[common_dates, common_symbols]
-
-    corr_func = stats.spearmanr if method == "rank" else stats.pearsonr
-    ic_values = []
-    for date in common_dates:
-        fv = factor_aligned.loc[date].dropna()
-        rv = returns_aligned.loc[date].reindex(fv.index).dropna()
-        common_idx = fv.index.intersection(rv.index)
-        fv = fv[common_idx]
-        rv = rv[common_idx]
-        if len(fv) >= min_stocks:
-            if np.std(fv.to_numpy()) < 1e-15 or np.std(rv.to_numpy()) < 1e-15:
-                ic_values.append(np.nan)
-                continue
-            try:
-                with warnings.catch_warnings():
-                    warnings.filterwarnings(
-                        "ignore", message="An input array is constant"
-                    )
-                    corr = corr_func(fv, rv)[0]
-            except Exception:
-                corr = np.nan
-            if np.isnan(corr):
-                corr = np.nan
-            ic_values.append(corr)
-        else:
-            ic_values.append(np.nan)
-    return pd.Series(ic_values, index=common_dates)
 
 
 def ic_mean(ic_series: pd.Series) -> float:
-    valid = ic_series.dropna()
-    return float(valid.mean()) if len(valid) > 0 else 0.0
+    return _qc_ic_mean(ic_series)
 
 
 def compute_mean_ic(factor_panel: pd.DataFrame, returns_panel: pd.DataFrame) -> float:
     """直接从面板计算平均IC，等价于 cross_sectional_ic().dropna().mean() 的简写。"""
-    ic_series = cross_sectional_ic(factor_panel, returns_panel)
-    valid = ic_series.dropna()
-    return float(valid.mean()) if len(valid) > 0 else 0.0
+    return _qc_ic_mean(cross_sectional_ic(factor_panel, returns_panel))
 
 
 def ic_std(ic_series: pd.Series) -> float:
-    valid = ic_series.dropna()
-    return float(valid.std()) if len(valid) > 0 else 0.0
+    return _qc_ic_std(ic_series, ddof=1)
 
 
 def ic_ir(ic_series: pd.Series) -> float:
     """IC Information Ratio = mean / std"""
-    valid = ic_series.dropna()
-    if len(valid) == 0:
-        return 0.0
-    m = valid.mean()
-    s = valid.std()
-    if s < 1e-15:
-        return 0.0 if m == 0 else np.inf * (1 if m > 0 else -1)
-    return m / s
+    return _qc_ic_ir(ic_series)
 
 
 def ic_positive_ratio(ic_series: pd.Series) -> float:
-    valid = ic_series.dropna()
-    return float((valid > 0).mean()) if len(valid) > 0 else 0.0
+    return _qc_ic_positive_ratio(ic_series)
 
 
 def ic_significance(
     ic_series: pd.Series,
     return_t_stat: bool = False,
 ) -> float | tuple[float, float]:
-    """IC显著性检验（t-test: H0: mean=0）
-
-    Args:
-        ic_series: IC 序列
-        return_t_stat: 是否同时返回 t 统计量。默认 False 只返回 p-value。
-
-    Returns:
-        return_t_stat=False: p-value
-        return_t_stat=True: (t_stat, p_value) 元组
-    """
-    valid = ic_series.dropna()
-    if len(valid) <= 1:
-        if return_t_stat:
-            return 0.0, 1.0
-        return 1.0
-    t_stat, p_val = stats.ttest_1samp(valid, 0)
+    """IC显著性检验（t-test: H0: mean=0，委托给 quant_core.evaluation.ic_significance）。"""
+    t_stat, p_val = _qc_ic_significance(ic_series)
     if return_t_stat:
         return float(t_stat), float(p_val)
     return float(p_val)
