@@ -74,7 +74,7 @@ def _register_flat_sentiment_aliases(subparsers: argparse._SubParsersAction) -> 
             parser.add_argument("--backfill", action="store_true")
             parser.set_defaults(
                 handler=lambda args: _run_collect(
-                    args, Path("data_cache/market_data/limit_up_pool")
+                    args, __import__("analysis_v2.core.config", fromlist=["MARKET_DATA_DIR"]).MARKET_DATA_DIR / "limit_up_pool"
                 )
             )
         else:

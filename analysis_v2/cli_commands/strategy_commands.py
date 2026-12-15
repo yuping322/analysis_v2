@@ -709,7 +709,7 @@ def _load_cons_factor(name):
                 )
                 t["date"] = pd.to_datetime(t["date"])
                 rows.append(t)
-            except:
+            except Exception:
                 continue
     if not rows:
         return pd.DataFrame()
@@ -721,10 +721,21 @@ def _load_cons_factor(name):
 
 
 def _load_val_panel(key):
+    from analysis_v2.core.config import MARKET_DATA_DIR
+
     rows = []
-    val_dir = Path("data_cache/market_data/daily/stock_valuation")
+    val_dir = MARKET_DATA_DIR / "daily" / "stock_valuation"
     if not val_dir.exists():
         return pd.DataFrame()
+    for p in sorted(f for f in val_dir.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+        try:
+            t = pq.ParquetFile(p).read(columns=["date", "symbol", key]).to_pandas()
+            t["_date"] = pd.to_datetime(t["date"])
+            t = t[(t["_date"] >= pd.Timestamp(START[:10])) & (t["_date"] <= pd.Timestamp(END[:10]))]
+            if not t.empty:
+                rows.append(t[["_date", "symbol", key]])
+        except Exception:
+            continue
     for p in sorted(val_dir.glob("date=*/*.parquet")):
         d = p.parent.name.split("=")[1][:10]
         if d < START[:10] or d > END[:10]:

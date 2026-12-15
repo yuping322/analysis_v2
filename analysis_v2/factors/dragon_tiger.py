@@ -76,44 +76,71 @@ _DRAGON_TIGER_DIR = os.path.join(
 )
 
 
-def _load_dt_detail_panel(
+def _load_dt_dir_panel(
+    table_dir: str,
     start_date: str,
     end_date: str,
 ) -> pd.DataFrame | None:
-    """Load dragon tiger detail data as date x symbol x broker panel.
+    """Load dragon tiger parquet data supporting both coarse (*.parquet) and legacy date=*/data.parquet."""
+    if not os.path.isdir(table_dir):
+        return None
+    s_ts = pd.Timestamp(start_date)
+    e_ts = pd.Timestamp(end_date)
+    dfs = []
 
-    Returns DataFrame with MultiIndex columns (symbol, broker) or
-    flattened (symbol_broker).
-    """
+    # 1) Coarse bucket parquet files directly inside table_dir
+    for name in sorted(os.listdir(table_dir)):
+        if not name.endswith(".parquet") or name.endswith(".tmp"):
+            continue
+        fp = os.path.join(table_dir, name)
+        if not os.path.isfile(fp):
+            continue
+        df = pd.read_parquet(fp)
+        if df.empty or "date" not in df.columns:
+            continue
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+        df = df[(df["date"] >= s_ts) & (df["date"] <= e_ts)]
+        if not df.empty:
+            dfs.append(df)
+
+    # 2) Legacy Hive date=YYYY-MM-DD/data.parquet directories
     paths = sorted(
         p
         for p in [
-            os.path.join(_DRAGON_TIGER_DETAIL_DIR, d, "data.parquet")
-            for d in os.listdir(_DRAGON_TIGER_DETAIL_DIR)
-            if os.path.isdir(os.path.join(_DRAGON_TIGER_DETAIL_DIR, d))
+            os.path.join(table_dir, d, "data.parquet")
+            for d in os.listdir(table_dir)
+            if os.path.isdir(os.path.join(table_dir, d))
         ]
         if os.path.exists(p)
     )
-    if not paths:
-        return None
-
-    dfs = []
     for p in paths:
         date_str = os.path.basename(os.path.dirname(p))
         try:
             dt = pd.Timestamp(date_str.removeprefix("date="))
         except (ValueError, KeyError):
             continue
-        if dt < pd.Timestamp(start_date) or dt > pd.Timestamp(end_date):
+        if dt < s_ts or dt > e_ts:
             continue
         df = pd.read_parquet(p)
         if df.empty:
             continue
+        if "date" not in df.columns:
+            df["date"] = dt
+        else:
+            df["date"] = pd.to_datetime(df["date"], errors="coerce").fillna(dt)
         dfs.append(df)
 
     if not dfs:
         return None
     return pd.concat(dfs, ignore_index=True)
+
+
+def _load_dt_detail_panel(
+    start_date: str,
+    end_date: str,
+) -> pd.DataFrame | None:
+    """Load dragon tiger detail data as date x symbol x broker panel."""
+    return _load_dt_dir_panel(_DRAGON_TIGER_DETAIL_DIR, start_date, end_date)
 
 
 def _load_dt_agg_panel(
@@ -121,35 +148,7 @@ def _load_dt_agg_panel(
     end_date: str,
 ) -> pd.DataFrame | None:
     """Load dragon tiger aggregate data."""
-    paths = sorted(
-        p
-        for p in [
-            os.path.join(_DRAGON_TIGER_DIR, d, "data.parquet")
-            for d in os.listdir(_DRAGON_TIGER_DIR)
-            if os.path.isdir(os.path.join(_DRAGON_TIGER_DIR, d))
-        ]
-        if os.path.exists(p)
-    )
-    if not paths:
-        return None
-
-    dfs = []
-    for p in paths:
-        date_str = os.path.basename(os.path.dirname(p))
-        try:
-            dt = pd.Timestamp(date_str.removeprefix("date="))
-        except (ValueError, KeyError):
-            continue
-        if dt < pd.Timestamp(start_date) or dt > pd.Timestamp(end_date):
-            continue
-        df = pd.read_parquet(p)
-        if df.empty:
-            continue
-        dfs.append(df)
-
-    if not dfs:
-        return None
-    return pd.concat(dfs, ignore_index=True)
+    return _load_dt_dir_panel(_DRAGON_TIGER_DIR, start_date, end_date)
 
 
 # ── 因子计算 ─────────────────────────────────────────────────────

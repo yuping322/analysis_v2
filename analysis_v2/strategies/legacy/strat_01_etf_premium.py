@@ -62,6 +62,15 @@ def _load_etf_hist_panel(
     e_dt = pd.to_datetime(end)
     records: list[pd.DataFrame] = []
 
+    for fp in sorted(f for f in _ETF_HIST_DIR.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+        try:
+            df = pd.read_parquet(fp, columns=["date", "etf_code", column, "amount"])
+            df["date"] = pd.to_datetime(df["date"])
+            df = df[(df["date"] >= s_dt) & (df["date"] <= e_dt)]
+            if not df.empty:
+                records.append(df[["date", "etf_code", column, "amount"]])
+        except Exception as e:
+            logger.debug("Skip %s: %s", fp, e)
     for pdir in sorted(_ETF_HIST_DIR.glob("date=*")):
         try:
             dt = pd.to_datetime(pdir.name.replace("date=", ""))
@@ -104,6 +113,15 @@ def _load_fund_nav_panel(start: str, end: str) -> pd.DataFrame:
     e_dt = pd.to_datetime(end)
     records: list[pd.DataFrame] = []
 
+    for fp in sorted(f for f in _FUND_NAV_DIR.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+        try:
+            df = pd.read_parquet(fp, columns=["date", "fund_code", "nav"])
+            df["date"] = pd.to_datetime(df["date"])
+            df = df[(df["date"] >= s_dt) & (df["date"] <= e_dt)]
+            if not df.empty:
+                records.append(df[["date", "fund_code", "nav"]])
+        except Exception as e:
+            logger.debug("Skip %s: %s", fp, e)
     for pdir in sorted(_FUND_NAV_DIR.glob("date=*")):
         try:
             dt = pd.to_datetime(pdir.name.replace("date=", ""))

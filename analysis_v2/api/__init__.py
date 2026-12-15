@@ -406,6 +406,25 @@ def load_market_data(
         cols = ["symbol", *cols]
 
     records: list[pd.DataFrame] = []
+    # 1) Coarse Parquet files directly under base
+    for fp in sorted(f for f in base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+        try:
+            avail_cols = pq.read_schema(fp).names
+            use_cols = [c for c in cols if c in avail_cols]
+            if "symbol" not in use_cols and "symbol" in avail_cols:
+                use_cols = ["symbol", *use_cols]
+            if "date" in avail_cols and "date" not in use_cols:
+                use_cols = ["date", *use_cols]
+            df = pd.read_parquet(fp, columns=use_cols)
+            if "date" in df.columns:
+                df["date"] = pd.to_datetime(df["date"])
+                df = df[(df["date"] >= s_dt) & (df["date"] <= e_dt)]
+            if not df.empty and "symbol" in df.columns:
+                df["symbol"] = df["symbol"].astype(str).str.lower()
+                records.append(df)
+        except Exception:
+            continue
+    # 2) Legacy Hive date=* partitions
     for pdir in sorted(base.glob("date=*")):
         dt_str = pdir.name.replace("date=", "")
         try:

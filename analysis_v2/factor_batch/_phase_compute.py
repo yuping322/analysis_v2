@@ -76,8 +76,8 @@ def _should_skip_panel_ctx(fg_factors: list[str], fg_name: str) -> bool:
 
 
 # ── 内存准入护栏 ──
-_MEMORY_RESERVE_MB = 512  # 保留给系统的内存（MB）
-_MEMORY_MIN_AVAILABLE_MB = 1024  # 最低可用内存（MB），低于此不派发新组
+_MEMORY_RESERVE_MB = int(os.environ.get("ANALYSIS_MEMORY_RESERVE_MB", "512"))  # 保留给系统的内存（MB）
+_MEMORY_MIN_AVAILABLE_MB = int(os.environ.get("ANALYSIS_MEMORY_MIN_AVAILABLE_MB", "1024"))  # 最低可用内存（MB），低于此不派发新组
 
 
 def _check_memory_available() -> tuple[bool, float, str]:

@@ -52,6 +52,31 @@ def _normalize_ymd_col(df: pd.DataFrame, col: str) -> pd.DataFrame:
     return df
 
 
+def _fetch_by_symbols(
+    pro_fn: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    *,
+    table: str,
+) -> pd.DataFrame:
+    """Tushare 股东类端点不支持逗号拼接多只 ts_code（传入多个会静默返回空表），
+    传入 2+ symbols 时逐只拉取再合并。"""
+    import pandas as pd
+
+    from analysis_v2.data._error import collect_per_symbol
+
+    if symbols and len(symbols) > 1:
+        frames = collect_per_symbol(
+            symbols,
+            lambda sym: pro_fn(**_call_kwargs(start, end, [sym])),
+            table=table,
+        )
+        return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    raw = pro_fn(**_call_kwargs(start, end, symbols))
+    return raw if raw is not None else pd.DataFrame()
+
+
 def _fetch_shareholder(
     source: Any,
     pro: Any,
@@ -74,7 +99,7 @@ def _fetch_shareholder(
     """
     import pandas as pd
 
-    raw = pro.stk_holdernumber(**_call_kwargs(start, end, symbols))
+    raw = _fetch_by_symbols(pro.stk_holdernumber, start, end, symbols, table="shareholder")
     if raw is None or raw.empty:
         return pd.DataFrame()
     col_map = {
@@ -121,7 +146,7 @@ def _fetch_top10_float_shareholders(
     """
     import pandas as pd
 
-    raw = pro.top10_floatholders(**_call_kwargs(start, end, symbols))
+    raw = _fetch_by_symbols(pro.top10_floatholders, start, end, symbols, table="top10_float_shareholders")
     if raw is None or raw.empty:
         return pd.DataFrame()
     col_map = {
@@ -167,7 +192,7 @@ def _fetch_top_shareholders(
     """
     import pandas as pd
 
-    raw = pro.top10_holders(**_call_kwargs(start, end, symbols))
+    raw = _fetch_by_symbols(pro.top10_holders, start, end, symbols, table="top_shareholders")
     if raw is None or raw.empty:
         return pd.DataFrame()
     col_map = {

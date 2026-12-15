@@ -197,6 +197,9 @@ def _scan_partitioned_layer(
             continue
         table_name = table_dir.name
         date_dirs = sorted(table_dir.glob(partition_glob))
+        coarse_files = sorted(
+            f for f in table_dir.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")
+        )
         total_dates = len(date_dirs)
         total_symbols: set[str] = set()
         sampled_rows = 0
@@ -205,39 +208,66 @@ def _scan_partitioned_layer(
         all_columns: list[str] = []
         null_rates: dict[str, dict[str, Any]] = {}
 
-        sample_dates = (
-            date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
-        )
-        sampled_count = 0
-        for dd in sample_dates:
-            parts = sorted(dd.glob("*.parquet"))
-            if not parts:
-                continue
-            try:
-                df = pd.read_parquet(parts[0])
-            except Exception as exc:
-                logger.debug("Skipping unreadable parquet %s: %s", parts[0], exc)
-                continue
-            sampled_rows += len(df)
-            sampled_count += 1
-            if not all_columns:
-                all_columns = list(df.columns)
-            if sampled_count <= 3:
-                null_rates = _compute_null_rates(table_name, df, null_rates)
-            if "symbol" in df.columns:
-                total_symbols.update(df["symbol"].dropna().astype(str).unique())
-            if date_col in df.columns:
-                dates = pd.to_datetime(df[date_col], errors="coerce").dropna()
-                if len(dates):
-                    d_min, d_max = dates.min(), dates.max()
-                    min_date = d_min if min_date is None else min(min_date, d_min)
-                    max_date = d_max if max_date is None else max(max_date, d_max)
+        if coarse_files and not date_dirs:
+            unique_dates: set[str] = set()
+            total_rows_exact = 0
+            for idx_cf, cf in enumerate(coarse_files):
+                try:
+                    df = pd.read_parquet(cf)
+                except Exception as exc:
+                    logger.debug("Skipping unreadable parquet %s: %s", cf, exc)
+                    continue
+                total_rows_exact += len(df)
+                sampled_rows += len(df)
+                if not all_columns:
+                    all_columns = list(df.columns)
+                if idx_cf < 3:
+                    null_rates = _compute_null_rates(table_name, df, null_rates)
+                if "symbol" in df.columns:
+                    total_symbols.update(df["symbol"].dropna().astype(str).unique())
+                if date_col in df.columns:
+                    dates = pd.to_datetime(df[date_col], errors="coerce").dropna()
+                    if len(dates):
+                        d_min, d_max = dates.min(), dates.max()
+                        min_date = d_min if min_date is None else min(min_date, d_min)
+                        max_date = d_max if max_date is None else max(max_date, d_max)
+                        unique_dates.update(dates.dt.strftime("%Y-%m-%d").unique())
+            total_dates = len(unique_dates)
+            est_rows = total_rows_exact
+        else:
+            sample_dates = (
+                date_dirs[:5] + date_dirs[-5:] if len(date_dirs) > 10 else date_dirs
+            )
+            sampled_count = 0
+            for dd in sample_dates:
+                parts = sorted(dd.glob("*.parquet"))
+                if not parts:
+                    continue
+                try:
+                    df = pd.read_parquet(parts[0])
+                except Exception as exc:
+                    logger.debug("Skipping unreadable parquet %s: %s", parts[0], exc)
+                    continue
+                sampled_rows += len(df)
+                sampled_count += 1
+                if not all_columns:
+                    all_columns = list(df.columns)
+                if sampled_count <= 3:
+                    null_rates = _compute_null_rates(table_name, df, null_rates)
+                if "symbol" in df.columns:
+                    total_symbols.update(df["symbol"].dropna().astype(str).unique())
+                if date_col in df.columns:
+                    dates = pd.to_datetime(df[date_col], errors="coerce").dropna()
+                    if len(dates):
+                        d_min, d_max = dates.min(), dates.max()
+                        min_date = d_min if min_date is None else min(min_date, d_min)
+                        max_date = d_max if max_date is None else max(max_date, d_max)
 
-        est_rows = (
-            int(sampled_rows / sampled_count * total_dates)
-            if sampled_count > 0 and total_dates > 0
-            else 0
-        )
+            est_rows = (
+                int(sampled_rows / sampled_count * total_dates)
+                if sampled_count > 0 and total_dates > 0
+                else 0
+            )
         stats[table_name] = {
             "type": layer_type,
             "dates": total_dates,

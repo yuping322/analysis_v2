@@ -520,6 +520,28 @@ class UnifiedEvaluator:
             else:
                 date_dirs = date_dirs[-500:]
             close_series = {}
+            # Coarse bucket parquet files directly under stock_daily/
+            for cf in sorted(
+                f for f in stock_daily.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")
+            ):
+                try:
+                    schema = pq.read_schema(str(cf))
+                    col_names = set(schema.names)
+                    if not {"date", "symbol", "close"}.issubset(col_names):
+                        continue
+                    df = pd.read_parquet(cf, columns=["date", "symbol", "close"])
+                    df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+                    if total_start:
+                        df = df[df["date"] >= total_start]
+                    df["symbol"] = df["symbol"].str.upper()
+                    for date_str, grp in df.dropna(subset=["date"]).groupby("date"):
+                        s = grp.set_index("symbol")["close"]
+                        if s.index.duplicated().any():
+                            s = s[~s.index.duplicated(keep="last")]
+                        close_series[str(date_str)] = s.astype(float)
+                except Exception:
+                    continue
+
             for ddir in date_dirs:
                 date_str = ddir.name.replace("date=", "")
                 # 兼容 data.parquet / data_0.parquet / data_N.parquet 三种命名
@@ -585,8 +607,9 @@ class UnifiedEvaluator:
             industry_base = MARKET_DATA_DIR / "meta" / "industry"
             # Merge all fetch_date snapshots + root file
             frames = []
-            root_file = industry_base / "industry.parquet"
-            if root_file.exists():
+            for root_file in sorted(
+                f for f in industry_base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")
+            ):
                 df = pd.read_parquet(root_file)
                 if "symbol" in df.columns:
                     df["symbol"] = df["symbol"].str.upper()
@@ -639,6 +662,20 @@ class UnifiedEvaluator:
                 # Filter to dates in close_data range
                 close_dates = set(str(d)[:10] for d in close_data.index)
                 mc_series = {}
+                for cf in sorted(
+                    f for f in stock_val_dir.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")
+                ):
+                    try:
+                        df = pd.read_parquet(cf, columns=["date", "symbol", "market_cap"])
+                        df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+                        df = df[df["date"].isin(close_dates)]
+                        df["symbol"] = df["symbol"].str.upper()
+                        for date_str, grp in df.groupby("date"):
+                            s = grp.set_index("symbol")["market_cap"]
+                            s = s[~s.index.duplicated(keep="last")]
+                            mc_series[str(date_str)] = s
+                    except Exception:
+                        continue
                 for ddir in date_dirs:
                     date_str = ddir.name.replace("date=", "")
                     if date_str not in close_dates:

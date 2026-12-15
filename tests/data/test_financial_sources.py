@@ -129,9 +129,9 @@ def test_disclosure_date_maps_pre_date_to_disclosure_date():
     )
     pro = _FakePro(disclosure_date=raw)
     out = TS_FETCHERS["disclosure_date"](None, pro, None, None, ["600519.SH"], None)
-    assert out.loc[0, "disclosure_date"] == "20240315"
-    assert out.loc[0, "actual_date"] == "20240403"
-    assert out.loc[0, "report_date"] == "20231231"
+    assert out.loc[0, "disclosure_date"] == "2024-03-15"
+    assert out.loc[0, "actual_date"] == "2024-04-03"
+    assert out.loc[0, "report_date"] == "2023-12-31"
 
 
 def test_financial_income_matches_schema_columns():
@@ -280,17 +280,17 @@ def test_revenue_composition_tags_segment_type_per_request():
 def test_analyst_forecast_maps_report_date():
     raw = pd.DataFrame(
         {
-            "ts_code": ["600519.SH"],
-            "end_date": ["20231231"],
-            "eps_mean": [50.0],
-            "num_analysts": [20],
+            "ts_code": ["600519.SH", "600519.SH"],
+            "report_date": ["20231231", "20231231"],
+            "org_name": ["中信证券", "中金公司"],
+            "eps": [48.0, 52.0],
         }
     )
-    pro = _FakePro(consensus=raw)
+    pro = _FakePro(report_rc=raw)
     out = TS_FETCHERS["analyst_forecast"](None, pro, None, None, ["600519.SH"], None)
-    assert out.loc[0, "report_date"] == "20231231"
+    assert out.loc[0, "report_date"] == "2023-12-31"
     assert out.loc[0, "eps_mean"] == 50.0
-    assert out.loc[0, "num_analysts"] == 20
+    assert out.loc[0, "num_analysts"] == 2
 
 
 class _FakeAkshareSource:

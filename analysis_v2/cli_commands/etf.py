@@ -14,6 +14,8 @@ Usage:
 
 from __future__ import annotations
 
+from analysis_v2.core.config import MARKET_DATA_DIR
+
 import argparse
 import json
 import logging
@@ -145,7 +147,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     ec_str = ", ".join(repr(c) for c in ETF_CODES)
     etf_close = conn.execute(f"""
         SELECT UPPER(etf_code) s, date::DATE d, close
-        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE UPPER(etf_code) IN ({ec_str}) AND date >= '{start}' AND date <= '{end}'
     """).fetchdf()
     etf_close = (
@@ -158,7 +160,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
 
     etf_volume = conn.execute(f"""
         SELECT UPPER(etf_code) s, date::DATE d, volume
-        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE UPPER(etf_code) IN ({ec_str}) AND date >= '{start}' AND date <= '{end}'
     """).fetchdf()
     etf_volume = (
@@ -169,9 +171,9 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     )
 
     # Industry → stock mapping
-    idf = conn.execute("""
+    idf = conn.execute(f"""
         SELECT DISTINCT UPPER(symbol) s, industry_l1
-        FROM read_parquet('data_cache/market_data/meta/industry/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/meta/industry/**/*.parquet', union_by_name=True)
     """).fetchdf()
     ind_map: dict[str, list[str]] = {}
     for _, r in idf.iterrows():
@@ -179,9 +181,9 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
     out(f"  Industries: {len(ind_map)} [{_time.time() - t_start:.0f}s]")
 
     # HS300 PIT
-    hsn = conn.execute("""
+    hsn = conn.execute(f"""
         SELECT date, UPPER(symbol) s
-        FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/snapshot/index_components/**/*.parquet', union_by_name=True)
         WHERE index_code = '000300.SH' AND date >= '2019-01-01'
     """).fetchdf()
     hb_pit: dict[str, set[str]] = {}
@@ -219,7 +221,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
         concept_code = universe.split(":", 1)[1]
         try:
             cmdf = pd.read_parquet(
-                "data_cache/market_data/meta/concept_member/concept_member.parquet"
+                MARKET_DATA_DIR / "meta" / "concept_member" / "concept_member.parquet"
             )
             cm = cmdf[cmdf["concept_code"] == concept_code]["symbol"].unique().tolist()
             cm = [s.upper() for s in cm]
@@ -258,7 +260,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
         scl_list.append(
             conn.execute(f"""
             SELECT UPPER(symbol) s, date::DATE d, close
-            FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
+            FROM read_parquet('{MARKET_DATA_DIR}/daily/stock_daily/**/*.parquet', union_by_name=True)
             WHERE UPPER(symbol) IN ({cs}) AND date >= '{start}' AND date <= '{end}' AND adjust='none'
         """).fetchdf()
         )
@@ -284,7 +286,7 @@ def _cmd_backtest(args: argparse.Namespace) -> dict[str, Any]:
         svl_list.append(
             conn.execute(f"""
             SELECT UPPER(symbol) s, date::DATE d, volume
-            FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
+            FROM read_parquet('{MARKET_DATA_DIR}/daily/stock_daily/**/*.parquet', union_by_name=True)
             WHERE UPPER(symbol) IN ({cs}) AND date >= '{start}' AND date <= '{end}' AND adjust='none'
         """).fetchdf()
         )
@@ -500,9 +502,9 @@ def _compute_vpt20(close: pd.DataFrame, volume: pd.DataFrame) -> pd.DataFrame:
 
 def _load_hs300_pit(C: duckdb.DuckDBPyConnection) -> dict[str, set[str]]:
     """Load HS300 PIT (point-in-time) constituent snapshots."""
-    snaps = C.execute("""
+    snaps = C.execute(f"""
         SELECT date, UPPER(symbol) AS s
-        FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/snapshot/index_components/**/*.parquet', union_by_name=True)
         WHERE index_code = '000300.SH' AND date >= '2019-01-01'
     """).fetchdf()
     hb: dict[str, set[str]] = {}
@@ -522,7 +524,7 @@ def _load_index_pit(
     """
     snaps = C.execute(f"""
         SELECT date, UPPER(symbol) AS s
-        FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/snapshot/index_components/**/*.parquet', union_by_name=True)
         WHERE index_code = '{index_code}' AND date >= '{since}'
     """).fetchdf()
     out: dict[str, set[str]] = {}
@@ -545,9 +547,9 @@ def _merge_pit(*pits: dict[str, set[str]]) -> dict[str, set[str]]:
 
 def _load_industry_map(C: duckdb.DuckDBPyConnection) -> dict[str, list[str]]:
     """Load industry L1 classification for all stocks."""
-    idf = C.execute("""
+    idf = C.execute(f"""
         SELECT DISTINCT UPPER(symbol) AS s, industry_l1
-        FROM read_parquet('data_cache/market_data/meta/industry/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/meta/industry/**/*.parquet', union_by_name=True)
     """).fetchdf()
     ind2: dict[str, list[str]] = {}
     for _, r in idf.iterrows():
@@ -566,7 +568,7 @@ def _load_all_stock_data(
         cs = ", ".join(repr(s) for s in chunk)
         df = C.execute(f"""
             SELECT UPPER(symbol) AS s, date::DATE AS d, close, volume, high, low
-            FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet', union_by_name=True)
+            FROM read_parquet('{MARKET_DATA_DIR}/daily/stock_daily/**/*.parquet', union_by_name=True)
             WHERE UPPER(symbol) IN ({cs}) AND date >= '{start}' AND date <= '{end}' AND adjust='none'
         """).fetchdf()
         if len(df) > 0:
@@ -616,7 +618,7 @@ def _cmd_run(args) -> dict[str, Any]:
     ec_str = ", ".join(repr(c) for c in ETF_CODES)
     etf_close = C.execute(f"""
         SELECT UPPER(etf_code) AS s, date::DATE AS d, close
-        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE UPPER(etf_code) IN ({ec_str}) AND date >= '{start_date}' AND date <= '{end_date}'
     """).fetchdf()
     etf_close_p = (
@@ -770,7 +772,7 @@ def _cmd_score(args) -> dict[str, Any]:
 
     close = C.execute(f"""
         SELECT UPPER(etf_code) AS s, date::DATE AS d, close
-        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE UPPER(etf_code) IN ({ec_str}) AND date >= '{start_date}' AND date <= '{end_date}'
     """).fetchdf()
     C.close()

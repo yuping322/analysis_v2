@@ -212,13 +212,14 @@ def test_tushare_convert_bond_list_maps_fields():
 def test_tushare_convert_bond_hist_reads_symbols_from_manager_when_missing():
     listing = pd.DataFrame({"bond_code": ["123456.SZ", "123457.SZ"]})
     manager = _FakeManager({"convert_bond_list": listing})
-    captured = {}
+    captured_codes = []
 
     def fake_cb_daily(**kw):
-        captured.update(kw)
+        code = kw["ts_code"]
+        captured_codes.append(code)
         return pd.DataFrame(
             {
-                "ts_code": ["123456.SZ"],
+                "ts_code": [code],
                 "trade_date": ["20260101"],
                 "open": [100.0],
                 "high": [101.0],
@@ -235,7 +236,7 @@ def test_tushare_convert_bond_hist_reads_symbols_from_manager_when_missing():
 
     out = fetch(None, pro, "2026-01-01", "2026-01-01", None, None, manager=manager)
 
-    assert captured["ts_code"] == "123456.SZ,123457.SZ"
+    assert captured_codes == ["123456.SZ", "123457.SZ"]
     row = out.iloc[0]
     assert row["symbol"] == "123456.SZ"
     assert row["date"] == "2026-01-01"

@@ -111,7 +111,7 @@ def test_tushare_goodwill_filters_notna_and_renames():
             "net_profit": [50.0, None],
         }
     )
-    pro = _FakePro(fina_indicator=lambda **_kw: raw)
+    pro = _FakePro(balancesheet=lambda **_kw: raw)
     fetch = TUSHARE_FETCHERS["goodwill"]
 
     out = fetch(None, pro, "2026-01-01", "2026-01-01", ["000001.SZ"], None)
@@ -126,7 +126,7 @@ def test_tushare_goodwill_missing_column_returns_empty():
     """旧 adapter 行为：goodwill 列不存在则返回空——见函数 docstring 里对
     fina_indicator 是否真的有 goodwill 字段的疑虑。"""
     raw = pd.DataFrame({"ts_code": ["000001.SZ"], "end_date": ["20260101"]})
-    pro = _FakePro(fina_indicator=lambda **_kw: raw)
+    pro = _FakePro(balancesheet=lambda **_kw: raw)
     fetch = TUSHARE_FETCHERS["goodwill"]
     out = fetch(None, pro, None, None, ["000001.SZ"], None)
     assert out.empty

@@ -40,12 +40,29 @@ def test_view_read_matches_independent_parquet_file_read():
     checked_any = False
     for table in ("stock_valuation", "daily_basic", "index_valuation", "money_flow"):
         date_dirs = sorted(glob.glob(f"data_cache/market_data/daily/{table}/date=*"))
-        for date_dir in date_dirs[-3:]:
-            date = date_dir.rsplit("date=", 1)[-1]
-            files = glob.glob(f"{date_dir}/*.parquet")
-            if not files:
-                continue
-            raw = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+        coarse_files = sorted(
+            f
+            for f in glob.glob(f"data_cache/market_data/daily/{table}/*.parquet")
+            if not f.endswith(".tmp")
+        )
+        samples: list[tuple[str, pd.DataFrame]] = []
+        if date_dirs:
+            for date_dir in date_dirs[-3:]:
+                date = date_dir.rsplit("date=", 1)[-1]
+                files = glob.glob(f"{date_dir}/*.parquet")
+                if files:
+                    samples.append(
+                        (date, pd.concat([pd.read_parquet(f) for f in files], ignore_index=True))
+                    )
+        elif coarse_files:
+            cf_df = pd.read_parquet(coarse_files[-1])
+            if not cf_df.empty and "date" in cf_df.columns:
+                cf_df["_d"] = pd.to_datetime(cf_df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+                for date in sorted(cf_df["_d"].dropna().unique())[-3:]:
+                    samples.append(
+                        (date, cf_df[cf_df["_d"] == date].drop(columns=["_d"]).reset_index(drop=True))
+                    )
+        for date, raw in samples:
             if (
                 raw.empty
                 or raw.get("_source", pd.Series(dtype=str))

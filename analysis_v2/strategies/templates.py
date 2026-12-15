@@ -329,7 +329,7 @@ class RegimeTimingStrategy(BaseStrategy):
         if not self.cache_path:
             base = Path(__file__).resolve().parent.parent.parent.parent
             self.cache_path = str(
-                base / "data_cache/market_data/daily/premium/premium_regime.parquet"
+                __import__("analysis_v2.core.config", fromlist=["MARKET_DATA_DIR"]).MARKET_DATA_DIR / "daily" / "premium" / "premium_regime.parquet"
             )
 
     def run(self) -> dict | BacktestResult:

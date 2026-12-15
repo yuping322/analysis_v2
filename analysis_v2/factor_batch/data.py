@@ -9,11 +9,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..core.config import CACHE_DIR
+from ..core.config import MARKET_DATA_DIR
 from ..data import View, build_production_view
 from ..data.context import DataSourceContext
 
-DEFAULT_DATA_DIR = str(CACHE_DIR / "market_data")
+DEFAULT_DATA_DIR = str(MARKET_DATA_DIR)
 
 
 def init_data_source(data_dir: str = DEFAULT_DATA_DIR) -> View:

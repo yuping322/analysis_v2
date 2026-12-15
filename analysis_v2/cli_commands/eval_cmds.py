@@ -9,6 +9,8 @@ Aggregates commands from:
 
 from __future__ import annotations
 
+from analysis_v2.core.config import MARKET_DATA_DIR
+
 import argparse
 import json
 import logging
@@ -603,7 +605,7 @@ def _cmd_conditional_ic(args: argparse.Namespace) -> int:
     ec_str = ", ".join(repr(c) for c in ETF_CODES)
     etf_close = conn.execute(f"""
         SELECT UPPER(etf_code) s, date::DATE d, close
-        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet',
+        FROM read_parquet('{MARKET_DATA_DIR}/daily/etf_hist/**/*.parquet',
                           union_by_name=True, hive_partitioning=true)
         WHERE UPPER(etf_code) IN ({ec_str})
           AND date >= '{args.start}' AND date <= '{args.end}'
@@ -628,7 +630,7 @@ def _cmd_conditional_ic(args: argparse.Namespace) -> int:
         sl_list.append(
             conn.execute(f"""
             SELECT UPPER(symbol) s, date::DATE d, close
-            FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet',
+            FROM read_parquet('{MARKET_DATA_DIR}/daily/stock_daily/**/*.parquet',
                               union_by_name=True, hive_partitioning=true)
             WHERE UPPER(symbol) IN ({cs})
               AND date >= '{args.start}' AND date <= '{args.end}' AND adjust='none'

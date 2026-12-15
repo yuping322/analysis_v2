@@ -491,9 +491,12 @@ def load_broadcast_columns(
                     idf = idf.rename(columns={col: f"index_{col}"})
             frames.append(idf)
         if frames:
-            combined = frames[0]
+            combined = frames[0].drop_duplicates(subset=["date"]).set_index("date")
             for f in frames[1:]:
-                combined = combined.merge(f, on="date", how="outer")
+                combined = combined.combine_first(
+                    f.drop_duplicates(subset=["date"]).set_index("date")
+                )
+            combined = combined.reset_index()
             result.update(_broadcast_to_ref(combined, daily_ref, ""))
 
     return result

@@ -844,8 +844,19 @@ def _tables_for_plan(plan_name: str, supported: dict[str, str]) -> dict[str, Syn
 # 跟 legacy 一样在编排层（CLI）做特例，不污染 `data_download/` 引擎的
 # "加表/加源不改引擎"不变量。
 _LOCAL_AGGREGATE_TABLES: dict[str, str] = {
+    "news_sources": "news",
+    "news_raw": "news",
+    "news_sentiment_daily": "news",
     "industry_news_sentiment": "news",
     "concept_sentiment": "news",
+}
+
+_LOCAL_AGGREGATE_ORDER: dict[str, int] = {
+    "news_sources": 0,
+    "news_raw": 1,
+    "news_sentiment_daily": 2,
+    "industry_news_sentiment": 3,
+    "concept_sentiment": 4,
 }
 
 
@@ -855,6 +866,177 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
     实现跟 legacy `fetcher.py` 的两个 handler 逐行等价（包括
     industry 要跑 sw_l1/sw_l2 两个层级、异常只 warn 不中断整个 sync）。
     """
+    if table_name == "news_sources":
+        import json
+        from pathlib import Path
+        import pandas as pd
+
+        src_file = Path(__file__).resolve().parents[1] / "data" / "news" / "sources.json"
+        if not src_file.exists():
+            return 0
+        payload = json.loads(src_file.read_text(encoding="utf-8"))
+        items = payload.get("sources", payload) if isinstance(payload, dict) else payload
+        rows = []
+        if isinstance(items, list):
+            for it in items:
+                if isinstance(it, dict):
+                    sid = str(it.get("id") or it.get("source_id") or it.get("name") or "").strip()
+                    name = str(it.get("name") or sid).strip()
+                    if sid:
+                        rows.append({"source_id": sid, "name": name, "fetch_date": date})
+        elif isinstance(items, dict):
+            for sid, val in items.items():
+                name = str(val.get("name", sid)) if isinstance(val, dict) else str(val)
+                rows.append({"source_id": str(sid), "name": name, "fetch_date": date})
+        if not rows:
+            return 0
+        df = pd.DataFrame(rows).drop_duplicates(subset=["source_id", "fetch_date"], keep="last")
+        manager.upsert_write(table_name, df, partition_value=date)
+        return len(df)
+
+    if table_name == "news_raw":
+        import hashlib
+        import pandas as pd
+
+        now_ts = pd.Timestamp.utcnow().tz_localize(None)
+        rows = []
+        # Fuse local news_flash + stock_announcement for `date`
+        for src_table, date_col, src_name in (
+            ("news_flash", "pub_date", "news_flash"),
+            ("stock_announcement", "announce_date", "stock_announcement"),
+        ):
+            try:
+                part = manager.read(src_table, partition_value=date)
+            except Exception:
+                part = None
+            if part is None or part.empty:
+                continue
+            for _, r in part.iterrows():
+                title = str(r.get("title") or "").strip()
+                content = str(r.get("content") or title).strip()
+                if not title and not content:
+                    continue
+                h = hashlib.sha256(f"{date}|{title}|{content[:200]}".encode("utf-8")).hexdigest()[:32]
+                rows.append(
+                    {
+                        "date": date,
+                        "content_hash": h,
+                        "cluster_id": h[:12],
+                        "source_id": str(r.get("source_id") or r.get("symbol") or src_name),
+                        "source": str(r.get("source") or src_name),
+                        "title": title,
+                        "content": content,
+                        "url": str(r.get("url") or ""),
+                        "pub_ts": pd.Timestamp(date),
+                        "first_seen_at": now_ts,
+                    }
+                )
+        if not rows:
+            # Free fallback: fetch live Cailian Press telegraphs via AkShare
+            try:
+                import akshare as ak
+
+                cls_df = ak.stock_info_global_cls()
+                if cls_df is not None and not cls_df.empty:
+                    for _, r in cls_df.iterrows():
+                        title = str(r.get("标题") or "").strip()
+                        content = str(r.get("内容") or title).strip()
+                        if not title and not content:
+                            continue
+                        pub_d = str(r.get("发布日期") or date)
+                        h = hashlib.sha256(f"{pub_d}|{title}|{content[:200]}".encode("utf-8")).hexdigest()[:32]
+                        rows.append(
+                            {
+                                "date": date,
+                                "content_hash": h,
+                                "cluster_id": h[:12],
+                                "source_id": "cls_global",
+                                "source": "akshare_cls",
+                                "title": title or content[:60],
+                                "content": content,
+                                "url": "",
+                                "pub_ts": pd.Timestamp(pub_d),
+                                "first_seen_at": now_ts,
+                            }
+                        )
+            except Exception:
+                pass
+        if not rows:
+            return 0
+        df = pd.DataFrame(rows).drop_duplicates(subset=["content_hash"], keep="last")
+        manager.upsert_write(table_name, df, partition_value=date)
+        return len(df)
+
+    if table_name == "news_sentiment_daily":
+        import pandas as pd
+        from analysis_v2.data.news.sentiment_scorer import score_sentiment
+
+        scored_rows = []
+        # 1. Stock announcements already carry exact symbol
+        try:
+            ann = manager.read("stock_announcement", partition_value=date)
+        except Exception:
+            ann = None
+        if ann is not None and not ann.empty and "symbol" in ann.columns:
+            for _, r in ann.iterrows():
+                sym = str(r.get("symbol") or "").strip().upper()
+                title = str(r.get("title") or "").strip()
+                if sym and title:
+                    scored_rows.append(
+                        {"symbol": sym, "score": float(score_sentiment(title)), "source": "stock_announcement"}
+                    )
+        # 2. Match news_raw / news_flash titles to stock names from stock_basic
+        try:
+            raw_df = manager.read("news_raw", partition_value=date)
+        except Exception:
+            raw_df = None
+        if raw_df is not None and not raw_df.empty:
+            try:
+                latest_sb = manager.latest_partition_value("stock_info")
+                sb = manager.read("stock_info", partition_value=latest_sb) if latest_sb else manager.read("stock_info")
+            except Exception:
+                sb = None
+            if sb is not None and not sb.empty and {"symbol", "name"}.issubset(sb.columns):
+                name_to_sym = {
+                    str(n).strip(): str(s).strip().upper()
+                    for s, n in zip(sb["symbol"], sb["name"])
+                    if isinstance(n, str) and len(n.strip()) >= 2
+                }
+                for _, r in raw_df.iterrows():
+                    text = f"{r.get('title', '')} {str(r.get('content', ''))[:120]}"
+                    if not text.strip():
+                        continue
+                    sc = float(score_sentiment(text))
+                    src = str(r.get("source") or "news_raw")
+                    for nm, sym in name_to_sym.items():
+                        if nm in text:
+                            scored_rows.append({"symbol": sym, "score": sc, "source": src})
+        if not scored_rows:
+            return 0
+        sdf = pd.DataFrame(scored_rows)
+        grp = sdf.groupby("symbol", as_index=False).agg(
+            sentiment_mean=("score", "mean"),
+            sentiment_std=("score", "std"),
+            news_volume=("score", "count"),
+            positive_ratio=("score", lambda x: float((x > 0).mean())),
+            source_count=("source", "nunique"),
+        )
+        grp["sentiment_std"] = grp["sentiment_std"].fillna(0.0)
+        mu = float(grp["sentiment_mean"].mean())
+        sd = float(grp["sentiment_mean"].std(ddof=0))
+        grp["sentiment_zscore"] = (
+            (grp["sentiment_mean"] - mu) / sd if sd > 1e-12 else 0.0
+        )
+        grp["date"] = date
+        grp["_source"] = "rule_sentiment_scorer"
+        cols = [
+            "symbol", "date", "sentiment_mean", "sentiment_std", "news_volume",
+            "positive_ratio", "sentiment_zscore", "source_count", "_source",
+        ]
+        df = grp[cols]
+        manager.upsert_write(table_name, df, partition_value=date)
+        return len(df)
+
     if table_name == "industry_news_sentiment":
         from analysis_v2.data.news.sector_aggregator import (
             aggregate_industry_sentiment,
@@ -890,14 +1072,13 @@ def _local_aggregate_for_plan(plan_name: str, tables_arg: str | None) -> list[st
     plan 模式按 `_LOCAL_AGGREGATE_TABLES` 的 plan 归属选。"""
     if tables_arg:
         if tables_arg.strip().lower() == "all":
-            return sorted(_LOCAL_AGGREGATE_TABLES)
+            return sorted(_LOCAL_AGGREGATE_TABLES, key=lambda t: (_LOCAL_AGGREGATE_ORDER.get(t, 99), t))
         wanted = {t.strip() for t in tables_arg.split(",") if t.strip()}
-        return sorted(wanted & set(_LOCAL_AGGREGATE_TABLES))
+        return sorted(wanted & set(_LOCAL_AGGREGATE_TABLES), key=lambda t: (_LOCAL_AGGREGATE_ORDER.get(t, 99), t))
     plan_name = "event" if plan_name == "ondemand" else plan_name
     return sorted(
-        t
-        for t, p in _LOCAL_AGGREGATE_TABLES.items()
-        if p == plan_name or plan_name == "all"
+        (t for t, p in _LOCAL_AGGREGATE_TABLES.items() if p == plan_name or plan_name == "all"),
+        key=lambda t: (_LOCAL_AGGREGATE_ORDER.get(t, 99), t),
     )
 
 
@@ -1878,11 +2059,11 @@ def _cmd_fix(args: argparse.Namespace) -> int:
 
     import pyarrow.parquet as pq
 
-    from analysis_v2.core.config import CACHE_DIR as _CACHE_DIR
+    from analysis_v2.core.config import MARKET_DATA_DIR as _MARKET_DATA_DIR
     from analysis_v2.core.store.manager import StoreManager as _StoreManager
     from analysis_v2.schemas import TABLES as _TABLES
 
-    store = _StoreManager(_CACHE_DIR / "market_data", table_registry=_TABLES)
+    store = _StoreManager(_MARKET_DATA_DIR, table_registry=_TABLES)
 
     tables_arg = args.table or []
     if tables_arg:

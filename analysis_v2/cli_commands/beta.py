@@ -12,6 +12,8 @@ Subcommands:
 
 from __future__ import annotations
 
+from analysis_v2.core.config import MARKET_DATA_DIR
+
 import argparse
 import json
 import logging
@@ -504,7 +506,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     df = (
         con.execute(f"""
         SELECT etf_code AS symbol, date, close, volume
-        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet', union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/daily/etf_hist/**/*.parquet', union_by_name=True)
         WHERE etf_code IN ({codes_str}) AND date >= '{start}' AND date <= '{end}'
     """)
         .fetchdf()
@@ -652,7 +654,7 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
     C = duckdb.connect()
     cs = ",".join(repr(c) for c in DEFAULT_ETF_CODES)
     df = C.execute(f"""SELECT etf_code AS s,date AS d,close
-        FROM read_parquet('data_cache/market_data/daily/etf_hist/**/*.parquet',union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/daily/etf_hist/**/*.parquet',union_by_name=True)
         WHERE etf_code IN ({cs}) AND date>='{start}' AND date<='{end}'""").fetchdf()
     ec = (
         df.drop_duplicates(["d", "s"])
@@ -667,7 +669,7 @@ def _cmd_etf_alpha(args: argparse.Namespace) -> int:
     im = {k: v for k, v in zip(ind_df["symbol"], ind_df["industry_l1"], strict=False) if pd.notna(v)}
     ss = ",".join(repr(s.upper()) for s in sorted(im))
     df = C.execute(f"""SELECT UPPER(symbol) AS s,date AS d,close
-        FROM read_parquet('data_cache/market_data/daily/stock_daily/**/*.parquet',union_by_name=True)
+        FROM read_parquet('{MARKET_DATA_DIR}/daily/stock_daily/**/*.parquet',union_by_name=True)
         WHERE UPPER(symbol) IN ({ss}) AND date>='{start}' AND date<='{end}'""").fetchdf()
     sc = (
         df.drop_duplicates(["d", "s"])

@@ -26,17 +26,7 @@ from analysis_v2.schemas import _load_all_table_defs
 
 # 已知无任何真实取数路径、且有据可依的表：名字 → 出处。加白名单必须给依据，
 # 不能只是"暂时没空实现"。
-_KNOWN_UNSUPPORTED: dict[str, str] = {
-    "call_auction": (
-        "Tushare token 无 stk_auction 接口访问权限（真实调用验证过，见 "
-        "sources/tushare.py 文件头），AKShare 无对应实现；'按需实时拉，不进 "
-        "daily sync' 是既定决策，见 docs/adr/0010-call-auction-routing.md。"
-    ),
-    "stk_limit_price": (
-        "现有任何 adapter（含 tushare/akshare）都未实现，见 "
-        "sources/tushare.py 文件头 supported_tables() 附近的说明。"
-    ),
-}
+_KNOWN_UNSUPPORTED: dict[str, str] = {}
 
 
 def _covered_table_names() -> frozenset[str]:

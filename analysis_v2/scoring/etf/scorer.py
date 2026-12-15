@@ -57,10 +57,22 @@ class ETFEvaluator:
 
     def load_all_etfs(self) -> pd.DataFrame:
         """加载ETF列表并分类"""
+        from pathlib import Path
+        from analysis_v2.core.config import MARKET_DATA_DIR
+
         try:
-            el = pd.read_parquet(
-                "data_cache/market_data/meta/etf_list/fetch_date=2026-05-10/data.parquet"
-            )
+            el_root = MARKET_DATA_DIR / "meta" / "etf_list"
+            coarse = sorted(
+                f for f in el_root.glob("*.parquet")
+                if f.is_file() and not f.name.endswith(".tmp")
+            ) if el_root.exists() else []
+            if coarse:
+                el = pd.read_parquet(coarse[-1])
+            else:
+                legacy = sorted(el_root.glob("fetch_date=*/data.parquet")) if el_root.exists() else []
+                if not legacy:
+                    raise FileNotFoundError(f"No etf_list parquet under {el_root}")
+                el = pd.read_parquet(legacy[-1])
         except Exception:
             # 2026-08-10：曾用的 akshare_adapter.get_fund_name_em() 兜底
             # 按用户指示随 akshare_adapter.py 一并直接删除，不迁移——新栈
@@ -78,22 +90,38 @@ class ETFEvaluator:
         if code in self._hist_cache:
             return self._hist_cache[code]
 
-        root = "data_cache/market_data/daily/etf_hist"
-        if not os.path.isdir(root):
+        from pathlib import Path
+        from analysis_v2.core.config import MARKET_DATA_DIR
+
+        root_path = MARKET_DATA_DIR / "daily" / "etf_hist"
+        if not root_path.is_dir():
             return None
-        parts = sorted(os.listdir(root))
         frames = []
-        for p in parts:
-            if not p.startswith("date="):
+        for fp in sorted(root_path.glob("*.parquet")):
+            if not fp.is_file() or fp.name.endswith(".tmp"):
                 continue
             try:
-                df = pd.read_parquet(f"{root}/{p}/data.parquet")
-                # Codes might have .SZ/.SH suffix; kept raw 6-digit code
+                df = pd.read_parquet(fp)
+                if "etf_code" in df.columns:
+                    df = df[
+                        df["etf_code"].astype(str).str.replace(r"\.(SZ|SH)$", "", regex=True) == code
+                    ]
+                if not df.empty:
+                    if "date" in df.columns:
+                        df["date"] = pd.to_datetime(df["date"])
+                    frames.append(df)
+            except Exception:
+                continue
+        for p in sorted(root_path.iterdir()):
+            if not (p.is_dir() and p.name.startswith("date=")):
+                continue
+            try:
+                df = pd.read_parquet(p / "data.parquet")
                 df = df[
                     df["etf_code"].str.replace(r"\.(SZ|SH)$", "", regex=True) == code
                 ]
                 if not df.empty:
-                    df["date"] = pd.to_datetime(p.replace("date=", ""))
+                    df["date"] = pd.to_datetime(p.name.replace("date=", ""))
                     frames.append(df)
             except Exception:
                 continue
@@ -110,18 +138,36 @@ class ETFEvaluator:
         返回 DataFrame 的列为：
           etf_code, open, high, low, close, volume, amount, _source, date
         """
-        root = "data_cache/market_data/daily/etf_hist"
-        if not os.path.isdir(root):
+        from analysis_v2.core.config import MARKET_DATA_DIR
+
+        root_path = MARKET_DATA_DIR / "daily" / "etf_hist"
+        if not root_path.is_dir():
             return None
-        parts = sorted(p for p in os.listdir(root) if p.startswith("date="))
-        dates = [p.replace("date=", "") for p in parts[-lookback_days:]]
-        try:
-            df = pd.read_parquet(
-                root,
-                filters=[("date", "in", dates)],
-            )
-        except Exception:
-            return None
+        coarse = sorted(
+            f for f in root_path.glob("*.parquet")
+            if f.is_file() and not f.name.endswith(".tmp")
+        )
+        if coarse:
+            try:
+                dfs = [pd.read_parquet(f) for f in coarse]
+                df = pd.concat(dfs, ignore_index=True) if dfs else pd.DataFrame()
+                if not df.empty and "date" in df.columns:
+                    df["date"] = pd.to_datetime(df["date"])
+                    uniq = sorted(df["date"].dropna().unique())
+                    if len(uniq) > lookback_days:
+                        df = df[df["date"] >= uniq[-lookback_days]]
+            except Exception:
+                return None
+        else:
+            parts = sorted(p for p in os.listdir(root_path) if p.startswith("date="))
+            dates = [p.replace("date=", "") for p in parts[-lookback_days:]]
+            try:
+                df = pd.read_parquet(
+                    str(root_path),
+                    filters=[("date", "in", dates)],
+                )
+            except Exception:
+                return None
         if df.empty:
             return None
         df["date"] = pd.to_datetime(df["date"])
@@ -161,14 +207,16 @@ class ETFEvaluator:
 
     def get_fee_data(self, code: str):
         """获取费率数据"""
+        from analysis_v2.core.config import MARKET_DATA_DIR
+
         try:
             ef = pd.read_parquet(
-                "data_cache/market_data/meta/etf_fees/etf_fees.parquet"
+                MARKET_DATA_DIR / "meta" / "etf_fees" / "etf_fees.parquet"
             )
             row = ef[ef["fund_code"].str.startswith(code)]
             if not row.empty:
                 return row.iloc[0]["management_fee"], row.iloc[0]["custodian_fee"]
-        except:
+        except Exception:
             pass
         return 0.50, 0.10  # defaults
 

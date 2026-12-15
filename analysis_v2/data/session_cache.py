@@ -25,7 +25,7 @@ import pandas as pd
 from analysis_v2.schemas import TABLES as _TABLES
 from analysis_v2.schemas import build_method_table_map
 
-from ..core.config import CACHE_DIR
+from ..core.config import MARKET_DATA_DIR
 from ..core.fin_cache import (
     _df_key,
     _norm_balance_cache,
@@ -203,7 +203,7 @@ class SessionDataSource:
         if mgr is not None and hasattr(mgr, "base_dir"):
             self._base_dir = str(mgr.base_dir)
         else:
-            self._base_dir = str(CACHE_DIR / "market_data")
+            self._base_dir = str(MARKET_DATA_DIR)
 
         self._engine = DuckDBEngine(self._base_dir, memory_limit="512MB")
 
@@ -640,7 +640,39 @@ class SessionDataSource:
         )
         col_set = set(read_columns) if read_columns else None
 
+        if not table_dir.exists():
+            return pd.DataFrame()
+
+        from analysis_v2.core.store.parquet import is_valid_parquet_file
+
         partials: list[pd.DataFrame] = []
+        # 1. Coarse bucket files (<table_dir>/*.parquet)
+        coarse_cols = list(columns) if columns else None
+        if coarse_cols and "date" not in coarse_cols:
+            coarse_cols = ["date", *coarse_cols]
+        for f in sorted(table_dir.glob("*.parquet")):
+            if not is_valid_parquet_file(f):
+                continue
+            try:
+                df = pd.read_parquet(f, columns=coarse_cols)
+                if df.empty:
+                    continue
+                if "date" in df.columns:
+                    dt = pd.to_datetime(df["date"], errors="coerce")
+                    if date_start is not None:
+                        df = df[dt >= date_start]
+                        dt = dt.loc[df.index]
+                    if date_end is not None:
+                        df = df[dt <= date_end]
+                    df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+                if sym_set and "symbol" in df.columns:
+                    df = df[df["symbol"].astype(str).str.upper().isin(sym_set)]
+                if not df.empty:
+                    partials.append(df)
+            except Exception:
+                continue
+
+        # 2. Legacy Hive date=* partitions
         for d_dir in sorted(table_dir.iterdir()):
             if not d_dir.is_dir() or not d_dir.name.startswith("date="):
                 continue

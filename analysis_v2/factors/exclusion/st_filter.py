@@ -27,7 +27,9 @@ from pathlib import Path
 
 import pandas as pd
 
-DEFAULT_ROOT = Path("data_cache/market_data/meta/st_history")
+from analysis_v2.core.config import MARKET_DATA_DIR as _MARKET_DATA_DIR
+
+DEFAULT_ROOT = _MARKET_DATA_DIR / "meta" / "st_history"
 
 
 class STFilter:
@@ -61,6 +63,29 @@ class STFilter:
                 self._snapshots[snap_date] = st_set
             except Exception:
                 pass
+
+        # 1b) Coarse *.parquet files with embedded date column
+        for f in sorted(self.root.glob("*.parquet")):
+            if f.name == "current.parquet" or f.name.endswith(".tmp"):
+                continue
+            try:
+                df = pd.read_parquet(f)
+                if df.empty or "symbol" not in df.columns:
+                    continue
+                if "date" in df.columns:
+                    df["_snap"] = pd.to_datetime(df["date"], errors="coerce").dt.normalize()
+                    for snap_date, grp in df.dropna(subset=["_snap"]).groupby("_snap"):
+                        if "is_st" in grp.columns:
+                            st_set = set(grp.loc[grp["is_st"] == True, "symbol"].astype(str))  # noqa: E712
+                        else:
+                            st_set = set(grp["symbol"].astype(str))
+                        self._snapshots[pd.Timestamp(snap_date)] = st_set
+                else:
+                    snap_date = pd.Timestamp.today().normalize()
+                    st_set = set(df["symbol"].astype(str))
+                    self._snapshots[snap_date] = st_set
+            except Exception:
+                continue
 
         # 2) date=YYYY-MM-DD/data.parquet partitions
         for d in sorted(self.root.iterdir()):

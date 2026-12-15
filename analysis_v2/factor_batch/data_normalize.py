@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import warnings
 
 """输入/输出数据归一化
@@ -342,19 +344,23 @@ def resolve_trading_dates(
 
     import duckdb
 
-    # Fix: correct path for stock_daily partitions
-    glob_path = data_dir.rstrip("/") + "/daily/stock_daily/date=*"
+    sd_root = Path(data_dir) / "daily" / "stock_daily"
+    parq_files = sorted(
+        str(p) for p in sd_root.rglob("*.parquet") if not p.name.endswith(".tmp")
+    )
+    if not parq_files:
+        return []
 
     con = duckdb.connect(":memory:")
     try:
         result = con.execute(
             """
-            SELECT DISTINCT date
-            FROM read_parquet(? || '/data.parquet', union_by_name=true, hive_partitioning=true)
-            WHERE date BETWEEN ? AND ?
-            ORDER BY date
+            SELECT DISTINCT CAST(date AS VARCHAR)[:10] AS d
+            FROM read_parquet(?, union_by_name=true, hive_partitioning=true)
+            WHERE CAST(date AS VARCHAR)[:10] BETWEEN ? AND ?
+            ORDER BY d
             """,
-            [glob_path, start, end],
+            [parq_files, start, end],
         ).fetchall()
         return _filter_weekdays_unique([row[0] for row in result])
     finally:

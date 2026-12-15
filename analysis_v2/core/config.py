@@ -116,8 +116,12 @@ if not TRUST_ENV:
 
 CACHE_DIR = PROJECT_ROOT / "data_cache"
 FACTOR_CACHE_DIR = CACHE_DIR / "factors"
-MARKET_DATA_DIR = CACHE_DIR / "market_data"
-INDEX_DATA_DIR = CACHE_DIR / "market_data" / "daily" / "index_daily"
+_MARKET_DATA_DIR_ENV = get_env("MARKET_DATA_DIR", "").strip()
+MARKET_DATA_DIR = (
+    Path(_MARKET_DATA_DIR_ENV) if _MARKET_DATA_DIR_ENV else (CACHE_DIR / "market_data")
+)
+INDEX_DATA_DIR = MARKET_DATA_DIR / "daily" / "index_daily"
+STORAGE_LAYOUT = get_env("STORAGE_LAYOUT", "coarse").strip().lower() or "coarse"
 FAMILY_MAP_PATH = CACHE_DIR / "config" / "family_map.json"
 
 # Champion registry — single source of truth.

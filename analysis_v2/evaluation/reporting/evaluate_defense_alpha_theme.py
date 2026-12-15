@@ -1803,19 +1803,6 @@ def evaluate_new_factors(
     )
 
     # Also load valuation data
-    base = Path(cache_dir) / "market_data" / "daily" / "stock_valuation"
-    vdirs = (
-        sorted(
-            [
-                d
-                for d in base.glob("date=*")
-                if load_start <= d.name.split("=")[1] <= end_date
-            ]
-        )
-        if base.exists()
-        else []
-    )
-
     val_panels = FactorCache().load_meta_panel(
         "stock_valuation",
         start=load_start,

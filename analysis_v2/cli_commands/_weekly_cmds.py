@@ -178,14 +178,21 @@ def _resolve_dates(args: argparse.Namespace, cache: FactorCache) -> list[str]:
         logger.error("Market data directory not found: %s", base)
         return []
 
-    all_dates: list[pd.Timestamp] = []
+    all_dates_set: set[pd.Timestamp] = set()
+    for fp in sorted(f for f in base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+        try:
+            _dcol = pd.read_parquet(fp, columns=["date"])["date"].dropna().unique()
+            for _v in _dcol:
+                all_dates_set.add(pd.to_datetime(_v))
+        except Exception:
+            continue
     for pdir in sorted(base.glob("date=*")):
         try:
             dt = pd.to_datetime(pdir.name.replace("date=", ""))
         except Exception:
             continue
-        all_dates.append(dt)
-    all_dates = sorted(all_dates)
+        all_dates_set.add(dt)
+    all_dates = sorted(all_dates_set)
     return [d.strftime("%Y-%m-%d") for d in all_dates[-n:]]
 
 

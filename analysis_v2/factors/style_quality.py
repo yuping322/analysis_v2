@@ -541,16 +541,19 @@ class DEGM8YFactor(FactorBase):
         pid = _period_id_within_group(ctx.report_months, gl)
         df = pd.DataFrame({"v": 1 + degm, "g": gl, "pid": pid})
         valid = df["pid"] >= 0
-        period_first = df[valid].groupby(["g", "pid"], sort=False)["v"].first()
-        rolled = period_first.groupby(level="g").transform(
-            lambda s: s.rolling(window=window, min_periods=min_periods).apply(
-                np.prod, raw=True
+        if not valid.any():
+            result = np.full(len(df), np.nan, dtype=float)
+        else:
+            period_first = df[valid].groupby(["g", "pid"], sort=False)["v"].first()
+            rolled = period_first.groupby(level="g").transform(
+                lambda s: s.rolling(window=window, min_periods=min_periods).apply(
+                    np.prod, raw=True
+                )
             )
-        )
-        cagr = rolled ** (1.0 / window) - 1
-        cagr_df = cagr.reset_index().rename(columns={"v": "_cagr"})
-        merged = df.merge(cagr_df, on=["g", "pid"], how="left")
-        result = merged["_cagr"].to_numpy(dtype=float)
+            cagr = rolled ** (1.0 / window) - 1
+            cagr_df = cagr.reset_index().rename(columns={"v": "_cagr"})
+            merged = df.merge(cagr_df, on=["g", "pid"], how="left")
+            result = merged["_cagr"].to_numpy(dtype=float)
 
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -7108,7 +7111,6 @@ __all__ = [
     "AccountReceivableTurnoverDaysFactor",
     "InventoryTurnoverDaysFactor",
     "InventoryTurnoverRateFactor",
-    "AccountReceivableTurnoverRateFactor",
     "AccountsPayableTurnoverRateFactor",
     "OperatingCycleFactor",
     "TotalAssetTurnoverRateFactor",

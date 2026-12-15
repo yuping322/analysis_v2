@@ -37,6 +37,13 @@ def status() -> dict:
     )
     if pf_dir.exists():
         n_dates = len(list(pf_dir.glob("announce_date=*")))
+        if n_dates == 0:
+            _cfiles = sorted(f for f in pf_dir.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp"))
+            for _cf in _cfiles:
+                try:
+                    n_dates += int(pd.read_parquet(_cf, columns=["announce_date"])["announce_date"].nunique())
+                except Exception:
+                    pass
         logger.info("业绩预告 (akshare): %d 个分区日期", n_dates)
         result["forecast_dates"] = n_dates
     else:

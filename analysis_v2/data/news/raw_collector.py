@@ -28,7 +28,7 @@ from datetime import datetime, timedelta, timezone
 
 import pandas as pd
 
-from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.core.store import StoreManager
 from analysis_v2.schemas import TABLES
 
@@ -69,7 +69,7 @@ class RawNewsCollector:
         self.ak_sources = ak_sources or ["cls", "em", "sina", "futu", "ths"]
         self.use_tushare = use_tushare
         self._manager = StoreManager(
-            str(CACHE_DIR / "market_data"), table_registry=TABLES
+            str(MARKET_DATA_DIR), table_registry=TABLES
         )
 
     # ── 各源拉取，统一为公共列形态 ────────────────────────────────

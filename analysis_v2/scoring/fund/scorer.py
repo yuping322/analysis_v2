@@ -47,19 +47,28 @@ class FundScorer:
         if self._fund_df is not None:
             return self._fund_df
 
-        meta_dirs = sorted(
-            glob.glob("data_cache/market_data/meta/fund_list/fetch_date=*")
-        )
-        if not meta_dirs:
-            msg = "未找到基金列表数据, 请先运行数据同步"
-            raise FileNotFoundError(msg)
+        from analysis_v2.core.config import MARKET_DATA_DIR
 
-        meta_dir = meta_dirs[-1]
-        files = glob.glob(os.path.join(meta_dir, "*.parquet"))
-        if not files:
-            raise FileNotFoundError(f"基金列表目录中无 parquet 文件: {meta_dir}")
-
-        df = pd.read_parquet(files[0])
+        fund_list_dir = MARKET_DATA_DIR / "meta" / "fund_list"
+        coarse_files = sorted(
+            f for f in fund_list_dir.glob("*.parquet")
+            if f.is_file() and not f.name.endswith(".tmp")
+        ) if fund_list_dir.exists() else []
+        if coarse_files:
+            df = pd.concat([pd.read_parquet(f) for f in coarse_files], ignore_index=True)
+            if "fetch_date" in df.columns:
+                latest_fd = df["fetch_date"].astype(str).max()
+                df = df[df["fetch_date"].astype(str) == latest_fd].copy()
+        else:
+            meta_dirs = sorted(glob.glob(str(fund_list_dir / "fetch_date=*")))
+            if not meta_dirs:
+                msg = "未找到基金列表数据, 请先运行数据同步"
+                raise FileNotFoundError(msg)
+            meta_dir = meta_dirs[-1]
+            files = glob.glob(os.path.join(meta_dir, "*.parquet"))
+            if not files:
+                raise FileNotFoundError(f"基金列表目录中无 parquet 文件: {meta_dir}")
+            df = pd.read_parquet(files[0])
         self._fund_df = df
         print(f"  基金列表: {len(df)} 条记录")
         return df

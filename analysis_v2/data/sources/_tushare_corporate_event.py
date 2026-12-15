@@ -48,6 +48,30 @@ def _call_kwargs(
     return kwargs
 
 
+def _fetch_pledge_detail_raw(
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    *,
+    table: str,
+) -> pd.DataFrame:
+    """pro.pledge_detail 不支持逗号拼接多只 ts_code，传入 2+ symbols 时逐只拉取。"""
+    import pandas as pd
+
+    from analysis_v2.data._error import collect_per_symbol
+
+    if symbols and len(symbols) > 1:
+        frames = collect_per_symbol(
+            symbols,
+            lambda sym: pro.pledge_detail(**_call_kwargs(start, end, [sym])),
+            table=table,
+        )
+        return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    raw = pro.pledge_detail(**_call_kwargs(start, end, symbols))
+    return raw if raw is not None else pd.DataFrame()
+
+
 def _fetch_equity_pledge(
     source: Any,
     pro: Any,
@@ -71,7 +95,7 @@ def _fetch_equity_pledge(
     """
     import pandas as pd
 
-    raw = pro.pledge_detail(**_call_kwargs(start, end, symbols))
+    raw = _fetch_pledge_detail_raw(pro, start, end, symbols, table="equity_pledge")
     if raw is None or raw.empty:
         return pd.DataFrame()
     col_map = {
@@ -110,26 +134,27 @@ def _fetch_goodwill(
     adjust: str | None = None,
     manager: Any = None,
 ) -> pd.DataFrame:
-    """pro.fina_indicator() —— 旧 adapter（get_goodwill_data,
-    tushare_adapter.py:1871）就是这么取的，本函数原样复用其端点选择。
+    """pro.balancesheet(..., fields="ts_code,ann_date,end_date,goodwill")。
 
-    未经真实验证，且有实质疑虑：据我们对 Tushare 财务指标类端点的了解，
-    "goodwill"（商誉）通常是资产负债表（pro.balancesheet()）的科目，不是
-    fina_indicator() 这类财务比率端点的字段——fina_indicator 的标准字段表
-    （eps/roe/current_ratio 等）里并没有 goodwill。旧 adapter 的实现可能
-    本身就是错的（调用了错误的端点），但本次 IP 配额耗尽无法用真实数据证实
-    或证伪，所以按"研究旧 adapter、忠实复现"的原则保留其调用方式，仅补上
-    schema 需要的列名映射，并在此明确标注这个疑点，不擅自换成
-    balancesheet()（那会是没有旧代码依据的新猜测）。
+    已真实验证：pro.fina_indicator() 不返回 goodwill 列，商誉科目位于资产负债表
+    pro.balancesheet()。当传入多个 symbols 时逐只请求避免 Tushare 单次限制。
     """
     import pandas as pd
 
-    raw = pro.fina_indicator(**_call_kwargs(start, end, symbols))
-    if raw is None or raw.empty:
-        return pd.DataFrame()
-    if "goodwill" not in raw.columns:
-        # 与旧 adapter 行为一致：goodwill 列不存在则返回空——不是 bug，是
-        # 忠实复现旧逻辑（该逻辑本身的端点选择存疑，见函数 docstring）。
+    from analysis_v2.data._error import collect_per_symbol
+
+    fields = "ts_code,ann_date,end_date,goodwill"
+    if symbols:
+        def _fetch_one(sym: str) -> Any | None:
+            kw = _call_kwargs(start, end, [sym])
+            r = pro.balancesheet(fields=fields, **kw)
+            return r if r is not None and not r.empty else None
+
+        frames = collect_per_symbol(symbols, _fetch_one, table="goodwill")
+        raw = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    else:
+        raw = pro.balancesheet(fields=fields, **_call_kwargs(start, end, None))
+    if raw is None or raw.empty or "goodwill" not in raw.columns:
         return pd.DataFrame()
     df = raw[raw["goodwill"].notna()].copy()
     if df.empty:
@@ -266,7 +291,32 @@ def _fetch_performance_forecast(
     """
     import pandas as pd
 
-    raw = pro.forecast(**_call_kwargs(start, end, symbols))
+    from analysis_v2.data._error import collect_per_symbol
+
+    if symbols:
+        def _fetch_one(sym: str) -> Any | None:
+            r = pro.forecast(**_call_kwargs(start, end, [sym]))
+            return r if r is not None and not r.empty else None
+
+        frames = collect_per_symbol(symbols, _fetch_one, table="performance_forecast")
+        raw = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    else:
+        ts_start = tushare_date(start) if start else None
+        ts_end = tushare_date(end) if end else None
+        if ts_start and ts_start == ts_end:
+            raw = pro.forecast(ann_date=ts_start)
+        elif ts_start or ts_end:
+            # pro.forecast 严格要求 ann_date 或 ts_code 至少输入一个，按日期逐日查询 ann_date
+            d0 = pd.to_datetime(ts_start or ts_end, format="%Y%m%d")
+            d1 = pd.to_datetime(ts_end or ts_start, format="%Y%m%d")
+            frames = []
+            for d in pd.date_range(d0, d1, freq="D"):
+                r = pro.forecast(ann_date=d.strftime("%Y%m%d"))
+                if r is not None and not r.empty:
+                    frames.append(r)
+            raw = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        else:
+            raw = pro.forecast()
     if raw is None or raw.empty:
         return pd.DataFrame()
     col_map = {
@@ -421,7 +471,7 @@ def _fetch_stock_pledge_detail(
     """
     import pandas as pd
 
-    raw = pro.pledge_detail(**_call_kwargs(start, end, symbols))
+    raw = _fetch_pledge_detail_raw(pro, start, end, symbols, table="stock_pledge_detail")
     if raw is None or raw.empty:
         return pd.DataFrame()
     col_map = {

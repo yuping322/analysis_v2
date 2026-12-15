@@ -64,8 +64,9 @@ def _market_data_tag(market_data: str | None) -> str:
     return parts[-2] if len(parts) >= 2 else parts[-1] if parts else "market"
 
 
-STOCK_DAILY_GLOB = "data_cache/market_data/daily/stock_daily/*/*.parquet"
-INDEX_DAILY_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
+from analysis_v2.core.config import MARKET_DATA_DIR as _MARKET_DATA_DIR
+STOCK_DAILY_GLOB = str(_MARKET_DATA_DIR / "daily" / "stock_daily" / "**" / "*.parquet")
+INDEX_DAILY_GLOB = str(_MARKET_DATA_DIR / "daily" / "index_daily" / "**" / "*.parquet")
 
 
 def register(subparsers: argparse._SubParsersAction) -> None:

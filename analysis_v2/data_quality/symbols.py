@@ -40,6 +40,20 @@ def get_all_stock_symbols(max_partitions: int = 3) -> list[str]:
     if not daily_dir.exists():
         return []
 
+    # 1) Coarse parquet files directly under daily_dir (e.g. 2026.parquet)
+    coarse_files = sorted(
+        f for f in daily_dir.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")
+    )
+    if coarse_files:
+        recent_files = coarse_files[-max_partitions:] if max_partitions > 0 else coarse_files
+        for p in recent_files:
+            try:
+                df = pd.read_parquet(p, columns=["symbol"])
+                symbols.update(df["symbol"].dropna().astype(str).unique().tolist())
+            except Exception as exc:
+                logger.debug("Skipping unreadable parquet %s: %s", p, exc)
+
+    # 2) Legacy Hive date=* partitions
     date_dirs = sorted(d for d in daily_dir.glob("date=*") if d.is_dir())
     recent_dirs = date_dirs[-max_partitions:] if max_partitions > 0 else date_dirs
     for dd in recent_dirs:

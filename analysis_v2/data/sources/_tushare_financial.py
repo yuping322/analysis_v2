@@ -105,28 +105,54 @@ def _fetch_analyst_forecast(
     symbols: Sequence[str] | None,
     adjust: str | None,
 ) -> pd.DataFrame:
-    """**未验证**。走 pro.consensus()（一致预期）。
-
-    旧 adapter（get_analyst_forecast, tushare_adapter.py:1331）自己的注释就
-    写明这个端点"requires pro license"，调用失败会抛 NotImplementedError——
-    换句话说旧 adapter 自己都不确定当前 token 权限是否覆盖这个端点，本次
-    会话预算内没有安排真实调用去确认（IP 配额已在验证其它表时打满）。
-    旧 adapter 对返回结果只做了日期列归一化（trade_date/ann_date → date，
-    end_date → report_date），没有对 eps_mean/num_analysts 做任何 rename，
-    暗示 consensus() 原始返回列就叫这两个名字——本文件照此假设，未经验证。
+    """已真实验证：走 pro.report_rc()（卖方盈利预测数据），按 (ts_code, report_date)
+    聚合得到 eps_mean 和 num_analysts。原 pro.consensus() 在 Tushare 中为无效接口名。
     """
     import pandas as pd
 
-    raw = _concat_per_symbol(
-        pro,
-        "consensus",
-        symbols,
-        start_date=_ts_date(start),
-        end_date=_ts_date(end),
-    )
+    ts_start = _ts_date(start)
+    ts_end = _ts_date(end)
+    if symbols:
+        raw = _concat_per_symbol(
+            pro,
+            "report_rc",
+            symbols,
+            start_date=ts_start,
+            end_date=ts_end,
+        )
+    else:
+        kw: dict[str, str] = {}
+        if ts_start and ts_start == ts_end:
+            kw["report_date"] = ts_start
+        else:
+            if ts_start:
+                kw["start_date"] = ts_start
+            if ts_end:
+                kw["end_date"] = ts_end
+        r = pro.report_rc(**kw)
+        raw = r if r is not None and not r.empty else pd.DataFrame()
     if raw.empty:
         return pd.DataFrame(columns=_ANALYST_FORECAST_COLUMNS)
-    df = raw.rename(columns={"ts_code": "symbol", "end_date": "report_date"})
+    if "eps_mean" in raw.columns and "num_analysts" in raw.columns:
+        df = raw.rename(columns={"ts_code": "symbol", "end_date": "report_date"})
+    else:
+        work = raw.copy()
+        work["eps"] = pd.to_numeric(work.get("eps"), errors="coerce")
+        work = work.dropna(subset=["ts_code", "report_date"])
+        if work.empty:
+            return pd.DataFrame(columns=_ANALYST_FORECAST_COLUMNS)
+        agg_org = "org_name" if "org_name" in work.columns else "eps"
+        df = (
+            work.groupby(["ts_code", "report_date"], as_index=False)
+            .agg(
+                eps_mean=("eps", "mean"),
+                num_analysts=(agg_org, "nunique" if agg_org == "org_name" else "count"),
+            )
+            .rename(columns={"ts_code": "symbol"})
+        )
+    df["report_date"] = pd.to_datetime(
+        df["report_date"], format="%Y%m%d", errors="coerce"
+    ).dt.strftime("%Y-%m-%d").fillna(df["report_date"].astype(str))
     df["_source"] = "tushare"
     keep = [c for c in _ANALYST_FORECAST_COLUMNS if c in df.columns]
     return df[keep]
@@ -209,13 +235,39 @@ def _fetch_disclosure_date(
     """
     import pandas as pd
 
-    raw = _concat_per_symbol(
-        pro,
-        "disclosure_date",
-        symbols,
-        start_date=_ts_date(start),
-        end_date=_ts_date(end),
-    )
+    ts_start = _ts_date(start)
+    ts_end = _ts_date(end)
+    if symbols:
+        # pro.disclosure_date 的 end_date 参数是精确报告期（如 20260930），传任意
+        # 区间日期会导致返回 0 行；按 ts_code 拉全量后本地按日期过滤。
+        raw = _concat_per_symbol(pro, "disclosure_date", symbols)
+        if not raw.empty and "end_date" in raw.columns:
+            if ts_start:
+                raw = raw[raw["end_date"].astype(str) >= ts_start]
+            if ts_end:
+                raw = raw[raw["end_date"].astype(str) <= ts_end]
+    else:
+        if ts_start or ts_end:
+            y0 = int((ts_start or ts_end)[:4])
+            y1 = int((ts_end or ts_start)[:4])
+            periods = [
+                f"{y}{md}"
+                for y in range(y0, y1 + 1)
+                for md in ("0331", "0630", "0930", "1231")
+            ]
+            if ts_start:
+                periods = [p for p in periods if p >= ts_start]
+            if ts_end:
+                periods = [p for p in periods if p <= ts_end]
+            frames = []
+            for p in periods:
+                r = pro.disclosure_date(end_date=p)
+                if r is not None and not r.empty:
+                    frames.append(r)
+            raw = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        else:
+            r = pro.disclosure_date()
+            raw = r if r is not None and not r.empty else pd.DataFrame()
     if raw.empty:
         return pd.DataFrame(columns=_DISCLOSURE_DATE_COLUMNS)
     df = raw.rename(
@@ -225,6 +277,10 @@ def _fetch_disclosure_date(
             "pre_date": "disclosure_date",
         }
     )
+    for col in ("report_date", "disclosure_date", "actual_date"):
+        if col in df.columns:
+            parsed = pd.to_datetime(df[col], format="%Y%m%d", errors="coerce")
+            df[col] = parsed.dt.strftime("%Y-%m-%d").where(parsed.notna(), df[col])
     keep = [c for c in _DISCLOSURE_DATE_COLUMNS if c in df.columns]
     return df[keep]
 
@@ -736,8 +792,221 @@ def _fetch_revenue_composition(
     return df[keep]
 
 
+
+
+# ==================== income_detailed / balance_detailed / cashflow_detailed ====================
+
+_INCOME_DETAILED_COL_MAP = {
+    "ts_code": "symbol",
+    "end_date": "report_date",
+    "ann_date": "pub_date",
+    "total_revenue": "total_revenue",
+    "revenue": "operating_revenue",
+    "total_cogs": "total_cost",
+    "oper_cost": "operating_cost",
+    "sell_exp": "sale_expense",
+    "admin_exp": "admin_expense",
+    "fin_exp": "financial_expense",
+    "rd_exp": "research_expense",
+    "assets_impair_loss": "asset_impairment_loss",
+    "credit_impa_loss": "credit_impairment_loss",
+    "operate_profit": "operating_profit",
+    "invest_income": "invest_income",
+    "non_oper_income": "non_operating_income",
+    "non_oper_exp": "non_operating_expense",
+    "total_profit": "total_profit",
+    "income_tax": "income_tax",
+    "n_income": "net_profit",
+    "n_income_attr_p": "net_profit_parent",
+    "minority_gain": "minority_interest",
+    "t_compr_income": "comprehensive_income",
+    "compr_inc_attr_p": "comprehensive_income_parent",
+    "basic_eps": "eps",
+    "diluted_eps": "diluted_eps",
+    "ebit": "ebit",
+    "ebitda": "ebitda",
+}
+
+_BALANCE_DETAILED_COL_MAP = {
+    "ts_code": "symbol",
+    "end_date": "report_date",
+    "ann_date": "pub_date",
+    "total_assets": "total_assets",
+    "total_cur_assets": "current_assets",
+    "money_cap": "cash_equivalents",
+    "notes_receiv": "notes_receivable",
+    "accounts_receiv": "accounts_receivable",
+    "inventories": "inventory",
+    "oth_cur_assets": "other_current_assets",
+    "total_nca": "total_non_current_assets",
+    "lt_eqt_invest": "long_term_equity",
+    "fix_assets": "fixed_assets",
+    "cip": "construction_in_progress",
+    "intan_assets": "intangible_assets",
+    "goodwill": "goodwill",
+    "defer_tax_assets": "deferred_tax_assets",
+    "total_liab": "total_liabilities",
+    "st_borr": "short_term_loan",
+    "acct_payable": "accounts_payable",
+    "contract_liab": "contract_liabilities",
+    "payroll_payable": "employee_payable",
+    "taxes_payable": "tax_payable",
+    "oth_cur_liab": "other_current_liabilities",
+    "total_ncl": "total_non_current_liabilities",
+    "lt_borr": "long_term_loan",
+    "bond_payable": "bonds_payable",
+    "defer_tax_liab": "deferred_tax_liabilities",
+    "total_hldr_eqy_inc_min_int": "total_equity",
+    "total_share": "total_shares",
+    "cap_rese": "capital_reserve",
+    "surplus_rese": "surplus_reserve",
+    "undistr_porfit": "undistributed_profit",
+    "total_hldr_eqy_exc_min_int": "equity_parent",
+    "minority_int": "minority_interest",
+}
+
+_CASHFLOW_DETAILED_COL_MAP = {
+    "ts_code": "symbol",
+    "end_date": "report_date",
+    "ann_date": "pub_date",
+    "c_fr_sale_sg": "goods_sale_cash",
+    "recp_tax_rends": "tax_refund_cash",
+    "c_paid_goods_s": "goods_service_cash",
+    "c_paid_to_for_empl": "employee_cash",
+    "c_paid_for_taxes": "tax_cash",
+    "oth_cash_pay_oper_act": "other_operating_cash",
+    "n_cashflow_act": "operating_cf",
+    "disp_withdrwl_invest": "invest_disposal_cash",
+    "recp_return_invest": "invest_income_cash",
+    "c_pay_acq_const_fiolta": "fixed_asset_purchase",
+    "oth_pay_ral_inv_act": "other_invest_cash",
+    "n_cashflow_inv_act": "investing_cf",
+    "c_recp_borrow": "borrow_cash",
+    "c_prepay_amt_borr": "repay_debt_cash",
+    "c_pay_dist_dpcp_int_exp": "dividend_interest_cash",
+    "oth_cashpay_ral_fnc_act": "other_finance_cash",
+    "n_cash_flows_fnc_act": "financing_cf",
+    "n_incr_cash_cash_equ": "net_increase_cash",
+    "depr_fa_coga_dpba": "depreciation_amortization",
+}
+
+
+def _fetch_financial_detailed(
+    pro: Any,
+    api_name: str,
+    col_map: dict[str, str],
+    schema_cols: list[str],
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+) -> pd.DataFrame:
+    import pandas as pd
+
+    if not symbols:
+        return pd.DataFrame(columns=schema_cols)
+    raw = _concat_per_symbol(
+        pro,
+        api_name,
+        symbols,
+        start_date=_ts_date(start),
+        end_date=_ts_date(end),
+        report_type="1",
+    )
+    if raw is None or raw.empty:
+        return pd.DataFrame(columns=schema_cols)
+    df = raw.copy()
+    if "update_flag" in df.columns:
+        df = df.sort_values("update_flag").drop_duplicates(
+            subset=["ts_code", "end_date"], keep="last"
+        )
+    else:
+        df = df.drop_duplicates(subset=["ts_code", "end_date"], keep="last")
+    df = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns})
+    for dcol in ("report_date", "pub_date"):
+        if dcol in df.columns:
+            df[dcol] = pd.to_datetime(
+                df[dcol].astype(str), format="%Y%m%d", errors="coerce"
+            ).dt.strftime("%Y-%m-%d")
+    for col in schema_cols:
+        if col not in df.columns:
+            df[col] = pd.NA
+    return df[schema_cols].reset_index(drop=True)
+
+
+def _fetch_income_detailed(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
+    schema_cols = [
+        "symbol", "report_date", "pub_date", "total_revenue", "operating_revenue",
+        "total_cost", "operating_cost", "sale_expense", "admin_expense",
+        "financial_expense", "research_expense", "asset_impairment_loss",
+        "credit_impairment_loss", "operating_profit", "invest_income",
+        "non_operating_income", "non_operating_expense", "total_profit",
+        "income_tax", "net_profit", "net_profit_parent", "adjusted_net_profit",
+        "minority_interest", "comprehensive_income", "comprehensive_income_parent",
+        "eps", "diluted_eps", "ebit", "ebitda",
+    ]
+    return _fetch_financial_detailed(
+        pro, "income", _INCOME_DETAILED_COL_MAP, schema_cols, start, end, symbols
+    )
+
+
+def _fetch_balance_detailed(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
+    schema_cols = [
+        "symbol", "report_date", "pub_date", "total_assets", "current_assets",
+        "cash_equivalents", "notes_receivable", "accounts_receivable", "inventory",
+        "other_current_assets", "total_non_current_assets", "long_term_equity",
+        "fixed_assets", "construction_in_progress", "intangible_assets", "goodwill",
+        "deferred_tax_assets", "total_liabilities", "short_term_loan",
+        "accounts_payable", "contract_liabilities", "employee_payable",
+        "tax_payable", "other_current_liabilities", "total_non_current_liabilities",
+        "long_term_loan", "bonds_payable", "deferred_tax_liabilities",
+        "total_equity", "total_shares", "capital_reserve", "surplus_reserve",
+        "undistributed_profit", "equity_parent", "minority_interest",
+    ]
+    return _fetch_financial_detailed(
+        pro, "balancesheet", _BALANCE_DETAILED_COL_MAP, schema_cols, start, end, symbols
+    )
+
+
+def _fetch_cashflow_detailed(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
+    schema_cols = [
+        "symbol", "report_date", "pub_date", "goods_sale_cash", "tax_refund_cash",
+        "goods_service_cash", "employee_cash", "tax_cash", "other_operating_cash",
+        "operating_cf", "invest_disposal_cash", "invest_income_cash",
+        "fixed_asset_purchase", "other_invest_cash", "investing_cf", "borrow_cash",
+        "repay_debt_cash", "dividend_interest_cash", "other_finance_cash",
+        "financing_cf", "net_increase_cash", "depreciation_amortization",
+    ]
+    return _fetch_financial_detailed(
+        pro, "cashflow", _CASHFLOW_DETAILED_COL_MAP, schema_cols, start, end, symbols
+    )
+
+
 FETCHERS = {
     "analyst_forecast": _fetch_analyst_forecast,
+    "balance_detailed": _fetch_balance_detailed,
+    "cashflow_detailed": _fetch_cashflow_detailed,
+    "income_detailed": _fetch_income_detailed,
     "audit_opinion": _fetch_audit_opinion,
     "disclosure_date": _fetch_disclosure_date,
     "dividend": _fetch_dividend,

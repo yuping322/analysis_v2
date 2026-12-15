@@ -83,12 +83,31 @@ def load_stock_valuation(
     close: pd.DataFrame,
 ) -> dict:
     """Load valuation factors from data_cache/market_data/daily/stock_valuation/."""
-    val_dir = Path("data_cache/market_data/daily/stock_valuation")
+    from analysis_v2.core.config import MARKET_DATA_DIR
+
+    val_dir = MARKET_DATA_DIR / "daily" / "stock_valuation"
     if not val_dir.exists():
         logger.warning("stock_valuation directory not found: %s", val_dir)
         return {}
 
     factor_dfs: dict = {c: [] for c in _VAL_COLS}
+
+    for fp in sorted(f for f in val_dir.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+        try:
+            t = pd.read_parquet(fp)
+            if "date" not in t.columns or "symbol" not in t.columns:
+                continue
+            t["_date"] = pd.to_datetime(t["date"])
+            t = t[(t["_date"] >= pd.Timestamp(start[:10])) & (t["_date"] <= pd.Timestamp(end[:10]))]
+            if t.empty:
+                continue
+            for col in _VAL_COLS:
+                if col in t.columns:
+                    sub = t[["_date", "symbol", col]].dropna(subset=[col]).copy()
+                    if len(sub) > 0:
+                        factor_dfs[col].append(sub)
+        except Exception:
+            continue
 
     for fp in sorted(val_dir.glob("date=*/*.parquet")):
         d = fp.parent.name.split("=")[1][:10]

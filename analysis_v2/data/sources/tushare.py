@@ -96,6 +96,9 @@ _SPECIAL_CASED_TABLES = frozenset(
         "stock_minute",
         "stock_weekly",
         "stock_monthly",
+        "call_auction",
+        "stk_limit_price",
+        "stock_suspend",
     }
 )
 
@@ -221,7 +224,7 @@ class TushareSource:
     name = "tushare"
 
     def __init__(self, token: str | None = None) -> None:
-        self._token = token or os.environ.get("ANALYSIS_TUSHARE_TOKEN", "")
+        self._token = token or os.environ.get("ANALYSIS_TUSHARE_TOKEN") or os.environ.get("TUSHARE_TOKEN", "")
         self._pro: Any | None = None
         self._ts: Any | None = None
 
@@ -288,6 +291,12 @@ class TushareSource:
             return self._fetch_stock_period(pro, "weekly", start, end, symbols)
         if table == "stock_monthly":
             return self._fetch_stock_period(pro, "monthly", start, end, symbols)
+        if table == "call_auction":
+            return self._fetch_call_auction(pro, start, end, symbols)
+        if table == "stk_limit_price":
+            return self._fetch_stk_limit_price(pro, start, end, symbols)
+        if table == "stock_suspend":
+            return self._fetch_stock_suspend(pro, start, end, symbols)
         fetcher = _DOMAIN_FETCHERS.get(table)
         if fetcher is not None:
             if _accepts_manager(fetcher):
@@ -568,3 +577,83 @@ class TushareSource:
         # weekly()/monthly() 的 vol/amount 经真实数据反推验证已经是股/元，
         # 不做单位换算（与 daily() 端点不同口径）。
         return df[_STOCK_PERIOD_COLUMNS]
+
+    def _fetch_call_auction(
+        self,
+        pro: Any,
+        start: str | None,
+        end: str | None,
+        symbols: Sequence[str] | None,
+    ) -> pd.DataFrame:
+        """开盘集合竞价数据，走 pro.stk_auction()。vol 原始单位已是股，无需换算。"""
+        import pandas as pd
+
+        cols = [
+            "symbol",
+            "date",
+            "time",
+            "price",
+            "volume",
+            "amount",
+            "bid_volume",
+            "ask_volume",
+        ]
+        raw = pro.stk_auction(**self._call_kwargs(start, end, symbols))
+        if raw is None or raw.empty:
+            return pd.DataFrame(columns=cols)
+        df = raw.rename(
+            columns={"ts_code": "symbol", "trade_date": "date", "vol": "volume"}
+        )
+        df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+        df["time"] = "09:25:00"
+        for c in ("bid_volume", "ask_volume"):
+            if c not in df.columns:
+                df[c] = pd.NA
+        return df[cols]
+
+    def _fetch_stk_limit_price(
+        self,
+        pro: Any,
+        start: str | None,
+        end: str | None,
+        symbols: Sequence[str] | None,
+    ) -> pd.DataFrame:
+        """每日涨跌停价格，走 pro.stk_limit()。"""
+        import pandas as pd
+
+        cols = ["symbol", "date", "limit_up_price", "limit_down_price", "_source"]
+        raw = pro.stk_limit(**self._call_kwargs(start, end, symbols))
+        if raw is None or raw.empty:
+            return pd.DataFrame(columns=cols)
+        df = raw.rename(
+            columns={
+                "ts_code": "symbol",
+                "trade_date": "date",
+                "up_limit": "limit_up_price",
+                "down_limit": "limit_down_price",
+            }
+        )
+        df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+        df["_source"] = "tushare"
+        return df[cols]
+
+    def _fetch_stock_suspend(
+        self,
+        pro: Any,
+        start: str | None,
+        end: str | None,
+        symbols: Sequence[str] | None,
+    ) -> pd.DataFrame:
+        """每日停复牌信息，走 pro.suspend_d()。"""
+        import pandas as pd
+
+        cols = ["symbol", "date", "suspend_type", "reason", "resume_date"]
+        raw = pro.suspend_d(**self._call_kwargs(start, end, symbols))
+        if raw is None or raw.empty:
+            return pd.DataFrame(columns=cols)
+        df = raw.rename(columns={"ts_code": "symbol", "trade_date": "date"})
+        df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+        for c in ("reason", "resume_date"):
+            if c not in df.columns:
+                df[c] = pd.NA
+        return df[cols]

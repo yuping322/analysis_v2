@@ -35,7 +35,7 @@ def __getattr__(name):  # PEP 562 lazy attribute + delegation
 
 
 __all__ = [
-    "BT_PERIODS",
+    "BT_PERIODS",  # noqa: F822 (PEP 562 lazy export via __getattr__)
     "StrategyComparisonComponent",
     "compare_all",
     "compute_ic",

@@ -38,14 +38,24 @@ def _load_returns_panel(
     base = MARKET_DATA_DIR / "daily" / "stock_daily"
     if not base.exists():
         return pd.DataFrame()
+    dfs = []
+    for fp in sorted(f for f in base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+        try:
+            df = pd.read_parquet(fp, columns=["date", "symbol", "close"])
+            df["date"] = df["date"].astype(str).str[:10]
+            if start:
+                df = df[df["date"] >= start]
+            if end:
+                df = df[df["date"] <= end]
+            if not df.empty:
+                dfs.append(df)
+        except Exception:
+            continue
     sdirs = sorted(glob.glob(str(base / "date=*")))
     if start:
         sdirs = [d for d in sdirs if d.split("date=")[1] >= start]
     if end:
         sdirs = [d for d in sdirs if d.split("date=")[1] <= end]
-    if not sdirs:
-        return pd.DataFrame()
-    dfs = []
     for d in sdirs:
         for fname in ("data_0.parquet", "data.parquet"):
             f = f"{d}/{fname}"

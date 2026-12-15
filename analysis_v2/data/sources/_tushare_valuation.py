@@ -75,7 +75,16 @@ def _daily_basic_frames(
     syms = list(symbols or [])
     ts_start, ts_end = _ts_date(start), _ts_date(end)
 
-    use_bulk = len(syms) > _BULK_SYMBOL_THRESHOLD and bool(ts_start) and bool(ts_end)
+    n_days = (
+        (pd.Timestamp(end) - pd.Timestamp(start)).days + 1
+        if (ts_start and ts_end)
+        else 0
+    )
+    use_bulk = (
+        bool(ts_start)
+        and bool(ts_end)
+        and len(syms) > max(_BULK_SYMBOL_THRESHOLD, n_days)
+    )
     frames: list[Any] = []
 
     if use_bulk:

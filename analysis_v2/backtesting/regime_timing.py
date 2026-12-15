@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 PROJ = Path(__file__).resolve().parent.parent.parent
 DEFAULT_CACHE_PATH = (
-    PROJ / "data_cache/market_data/daily/premium/premium_regime.parquet"
+    __import__("analysis_v2.core.config", fromlist=["MARKET_DATA_DIR"]).MARKET_DATA_DIR / "daily" / "premium" / "premium_regime.parquet"
 )
 
 

@@ -165,7 +165,55 @@ def _fetch_margin_trading(
     return df[_MARGIN_TRADING_COLUMNS]
 
 
+_STOCK_INFO_COLUMNS = [
+    "symbol",
+    "name",
+    "industry",
+    "list_date",
+    "delist_date",
+    "special_name",
+    "fetch_date",
+    "_source",
+]
+
+
+def _fetch_stock_info(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
+    """全市场股票基础信息，走 pro.stock_basic()。"""
+    import pandas as pd
+
+    raw = pro.stock_basic(
+        exchange="",
+        list_status="L",
+        fields="ts_code,name,industry,list_date,delist_date",
+    )
+    if raw is None or raw.empty:
+        return pd.DataFrame(columns=_STOCK_INFO_COLUMNS)
+    df = raw.rename(columns={"ts_code": "symbol"})
+    if symbols:
+        sym_set = set(symbols)
+        df = df[df["symbol"].isin(sym_set)]
+    for dcol in ("list_date", "delist_date"):
+        if dcol in df.columns:
+            df[dcol] = pd.to_datetime(
+                df[dcol], format="%Y%m%d", errors="coerce"
+            ).dt.strftime("%Y-%m-%d")
+    df["special_name"] = df["name"].where(
+        df["name"].astype(str).str.contains("ST", case=False, na=False), pd.NA
+    )
+    df["fetch_date"] = pd.Timestamp.today().strftime("%Y-%m-%d")
+    df["_source"] = "tushare"
+    return df[_STOCK_INFO_COLUMNS]
+
+
 FETCHERS = {
     "trading_calendar": _fetch_trading_calendar,
     "margin_trading": _fetch_margin_trading,
+    "stock_info": _fetch_stock_info,
 }

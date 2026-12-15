@@ -636,7 +636,9 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     from analysis_v2.evaluation.statistics.fast_batch_evaluator import load_raw_data
 
     warnings.filterwarnings("ignore")
-    market_dir = "data_cache/market_data/daily"
+    from analysis_v2.core.config import MARKET_DATA_DIR
+
+    market_dir = str(MARKET_DATA_DIR / "daily")
 
     action = args.action or "picks"
     start_date = args.start or "2026-01-01"
@@ -660,8 +662,19 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
     )
     print(f"{c.shape}, {time.time() - t0:.0f}s")
 
-    # Step 2: Load valuation data
+    # Step 2: Load valuation data (supports both coarse *.parquet and legacy date=*)
     base = _Path(market_dir) / "stock_valuation"
+    val_dfs = []
+    for fp in sorted(f for f in base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+        try:
+            df = pd.read_parquet(fp)
+            if "date" in df.columns:
+                df["date"] = df["date"].astype(str).str[:10]
+                df = df[(df["date"] >= warmup_start) & (df["date"] <= end_date)]
+                if not df.empty:
+                    val_dfs.append(df)
+        except Exception:
+            continue
     vdirs = sorted(
         [
             d
@@ -669,7 +682,6 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
             if warmup_start <= d.name.split("=")[1] <= end_date
         ]
     )
-    val_dfs = []
     for vd in vdirs:
         for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):
             fp = vd / fn
@@ -852,12 +864,22 @@ def _cmd_strategy_a(args: argparse.Namespace) -> int:
             rebalance=args.rebalance or "weekly",
             direction=args.direction or "long",
         )
-        # CSI300 benchmark
+        # CSI300 benchmark (supports both coarse *.parquet and legacy date=*)
         idx_dir = _Path(market_dir) / "index_daily"
+        idx_dfs = []
+        for fp in sorted(f for f in idx_dir.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+            try:
+                df = pd.read_parquet(fp)
+                if "date" in df.columns:
+                    df["date"] = df["date"].astype(str).str[:10]
+                    df = df[df["date"] >= "2020-01-01"]
+                    if not df.empty:
+                        idx_dfs.append(df)
+            except Exception:
+                continue
         idx_dirs = sorted(
             [d for d in idx_dir.glob("date=*") if d.name.split("=")[1] >= "2020-01-01"]
         )
-        idx_dfs = []
         for id_ in idx_dirs:
             try:
                 # allowlisted: 指数行情读取（FactorCache 未覆盖指数，CSI300 基准专用）

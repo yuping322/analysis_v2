@@ -55,6 +55,23 @@ def load_raw_data(
     sdirs = sorted(glob.glob(str(base / "stock_daily" / "date=*")))
     sdirs = [d for d in sdirs if start <= d.split("date=")[1] <= end]
     dfs = []
+    for cf in sorted(glob.glob(str(base / "stock_daily" / "*.parquet"))):
+        if cf.endswith(".tmp"):
+            continue
+        try:
+            df = pd.read_parquet(
+                cf,
+                columns=["date", "symbol", "open", "high", "low", "close", "volume", "amount", "adjust"],
+            )
+        except Exception:
+            df = pd.read_parquet(
+                cf,
+                columns=["date", "symbol", "open", "high", "low", "close", "volume", "amount"],
+            )
+        df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+        df = df[(df["date"] >= start) & (df["date"] <= end)]
+        if not df.empty:
+            dfs.append(df)
     for d in sdirs:
         for fname in ("data_0.parquet", "data.parquet"):
             f = os.path.join(d, fname)
@@ -129,6 +146,20 @@ def load_raw_data(
     vdirs = sorted(glob.glob(str(base / "stock_valuation" / "date=*")))
     vdirs = [d for d in vdirs if start <= d.split("date=")[1] <= end]
     vdfs = []
+    for cf in sorted(glob.glob(str(base / "stock_valuation" / "*.parquet"))):
+        if cf.endswith(".tmp"):
+            continue
+        try:
+            df = pd.read_parquet(
+                cf,
+                columns=["date", "symbol", "pe_ratio", "market_cap", "circulating_market_cap"],
+            )
+            df["date"] = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+            df = df[(df["date"] >= start) & (df["date"] <= end)]
+            if not df.empty:
+                vdfs.append(df)
+        except Exception:
+            continue
     for d in vdirs:
         date_str = d.split("date=")[1]
         for fname in (
@@ -332,7 +363,6 @@ def make_factors(c, o, h, l, v, a, pe, mc):
     reg("obv_ma_20", obv.rolling(20).mean())
 
     hl = h - l
-    hl_s = hl.replace(0, np.nan)
     body = abs(c - o)
     reg("body_ratio", safe_div(body, hl))
     reg("upper_shadow", safe_div(h - np.maximum(c, o), hl))

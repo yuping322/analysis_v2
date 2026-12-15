@@ -74,7 +74,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 # collect
 # ═══════════════════════════════════════════════════════════════════════════
 def _register_collect(sub: argparse._SubParsersAction) -> None:
-    CACHE_DIR = Path("data_cache/market_data/limit_up_pool")
+    from analysis_v2.core.config import MARKET_DATA_DIR
+
+    CACHE_DIR = MARKET_DATA_DIR / "limit_up_pool"
 
     p = sub.add_parser(
         "collect",
@@ -149,13 +151,16 @@ def _run_verify(args: argparse.Namespace) -> int:
     print("[1/5] 数据源诊断")
     print("-" * 40)
     # allowlisted: 情绪周期诊断 admin 工具，duckdb 一次性统计 stock_daily 覆盖度
+    from analysis_v2.core.config import MARKET_DATA_DIR as _MDD
+
+    _sd_glob = str(_MDD / 'daily' / 'stock_daily' / '**' / '*.parquet')
     con = duckdb.connect()
 
     sd_info = con.execute(f"""
         SELECT MIN(date) as min_date, MAX(date) as max_date,
                COUNT(*) as total_rows, COUNT(DISTINCT symbol) as n_stocks,
                COUNT(DISTINCT date) as n_trading_days
-        FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet', union_by_name=true)
+        FROM read_parquet('{_sd_glob}', union_by_name=true, hive_partitioning=true)
         WHERE date >= '{START_DATE}'
     """).fetchdf()
     r = sd_info.iloc[0]
@@ -164,9 +169,21 @@ def _run_verify(args: argparse.Namespace) -> int:
     )
     print(f"    范围: {r.min_date} → {r.max_date}")
 
-    # Read real limit_up_pool
-    lup_dir = Path("data_cache/market_data/limit_up_pool")
+    # Read real limit_up_pool (supports both coarse daily/limit_up_pool/*.parquet and legacy date=*)
+    from analysis_v2.core.config import MARKET_DATA_DIR as _MDD
+
+    lup_dir = _MDD / "daily" / "limit_up_pool"
+    if not lup_dir.exists():
+        lup_dir = _MDD / "limit_up_pool"
     lup_data = {}
+    for fp in sorted(f for f in lup_dir.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+        try:
+            df = pd.read_parquet(fp)
+            if "date" in df.columns:
+                for d_val, grp in df.groupby(df["date"].astype(str).str[:10]):
+                    lup_data.setdefault(d_val, {})["涨停"] = len(grp)
+        except Exception:
+            continue
     for d in sorted(lup_dir.glob("date=*")):
         date_str = d.name.replace("date=", "")
         counts = {}
@@ -200,7 +217,7 @@ def _run_verify(args: argparse.Namespace) -> int:
     print("-" * 40)
     proxy_counts = con.execute(f"""
         SELECT date, COUNT(*) as proxy_limit_count
-        FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet', union_by_name=true)
+        FROM read_parquet('{_sd_glob}', union_by_name=true, hive_partitioning=true)
         WHERE date >= '{START_DATE}'
           AND ((symbol NOT LIKE '30%' AND symbol NOT LIKE '68%' AND change_pct >= 9.5)
                OR ((symbol LIKE '30%' OR symbol LIKE '68%') AND change_pct >= 19.5))
@@ -226,7 +243,7 @@ def _run_verify(args: argparse.Namespace) -> int:
     print("-" * 40)
     sd = con.execute(f"""
         SELECT symbol, date, close, change_pct
-        FROM read_parquet('data_cache/market_data/daily/stock_daily/*/data.parquet', union_by_name=true)
+        FROM read_parquet('{_sd_glob}', union_by_name=true, hive_partitioning=true)
         WHERE date >= '{START_DATE}'
           AND change_pct IS NOT NULL
         ORDER BY symbol, date

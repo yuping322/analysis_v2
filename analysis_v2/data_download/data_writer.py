@@ -20,7 +20,7 @@ import logging
 
 import pandas as pd
 
-from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.core.config import MARKET_DATA_DIR
 from analysis_v2.core.store.manager import StoreManager
 from analysis_v2.schemas import TABLES, get_table_schema, list_tables
 
@@ -34,7 +34,7 @@ def _get_manager() -> StoreManager:
     global _manager
     if _manager is None:
         # 使用 DataFetcher 相同的数据目录
-        base_dir = CACHE_DIR / "market_data"
+        base_dir = MARKET_DATA_DIR
         _manager = StoreManager(base_dir, table_registry=TABLES)
     return _manager
 

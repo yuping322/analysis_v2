@@ -397,7 +397,17 @@ def _fetch_convert_bond_hist(
         return pd.DataFrame()
 
     kwargs = {k: v for k, v in _call_kwargs(start, end, None).items() if k != "ts_code"}
-    raw = pro.cb_daily(ts_code=",".join(bond_codes), **kwargs)
+    from analysis_v2.data._error import collect_per_symbol
+
+    if len(bond_codes) > 1:
+        frames = collect_per_symbol(
+            bond_codes,
+            lambda code: pro.cb_daily(ts_code=code, **kwargs),
+            table="convert_bond_hist",
+        )
+        raw = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+    else:
+        raw = pro.cb_daily(ts_code=bond_codes[0], **kwargs)
     if raw is None or raw.empty:
         return pd.DataFrame()
     col_map = {

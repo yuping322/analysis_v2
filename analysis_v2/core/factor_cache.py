@@ -292,6 +292,34 @@ class FactorCache:
         s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
         records = []
 
+        # 1) Coarse bucket parquet files directly under stock_daily/
+        for fp in sorted(f for f in base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+            try:
+                schema = pq.read_schema(fp)
+                col_set = {f.name for f in schema}
+                if "date" not in col_set or "symbol" not in col_set:
+                    continue
+                if "change_pct" in col_set:
+                    df = pd.read_parquet(fp, columns=["date", "symbol", "change_pct"])
+                elif "close" in col_set and "pre_close" in col_set:
+                    df = pd.read_parquet(fp, columns=["date", "symbol", "close", "pre_close"])
+                    df["change_pct"] = (
+                        (df["close"] - df["pre_close"])
+                        / df["pre_close"].replace(0, float("nan"))
+                        * 100.0
+                    )
+                    df = df[["date", "symbol", "change_pct"]]
+                else:
+                    continue
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df[(df["date"] >= s_dt) & (df["date"] <= e_dt)]
+                if not df.empty:
+                    df["symbol"] = df["symbol"].str.lower()
+                    records.append(df)
+            except Exception:
+                continue
+
+        # 2) Legacy Hive date=* partitions
         for pdir in sorted(base.glob("date=*")):
             try:
                 dt = pd.to_datetime(pdir.name.replace("date=", ""))
@@ -689,6 +717,24 @@ class FactorCache:
 
         s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
         records = []
+
+        # 1) Coarse bucket parquet files directly under stock_daily/
+        for fp in sorted(f for f in base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")):
+            try:
+                need = list(dict.fromkeys(["date", "symbol", *columns]))
+                try:
+                    df = pd.read_parquet(fp, columns=list(dict.fromkeys([*need, "adjust"])))
+                except Exception:
+                    df = pd.read_parquet(fp, columns=need)
+                df["date"] = pd.to_datetime(df["date"], errors="coerce")
+                df = df[(df["date"] >= s_dt) & (df["date"] <= e_dt)]
+                if not df.empty:
+                    df["symbol"] = df["symbol"].str.lower()
+                    records.append(df)
+            except Exception:
+                continue
+
+        # 2) Legacy Hive date=* partitions
         for pdir in sorted(base.glob("date=*")):
             try:
                 dt = pd.to_datetime(pdir.name.replace("date=", ""))
@@ -784,8 +830,10 @@ class FactorCache:
         # ── 尝试 meta/ 路径（fetch_date=latest 快照型） ──
         meta_base = self._cache_dir / "market_data" / "meta" / table
         if meta_base.exists():
-            # 先看是不是 fetch_date 快照
-            if any(meta_base.glob("fetch_date=*")):
+            # 先看是不是 fetch_date 快照或粗粒度单文件 data.parquet
+            if any(meta_base.glob("fetch_date=*")) or any(
+                f for f in meta_base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")
+            ):
                 return self._load_meta_snapshot(meta_base, table)
             # 否则按自定义 partition_key 走日期分区
             if ignore_partition:
@@ -841,21 +889,26 @@ class FactorCache:
     ) -> pd.DataFrame:
         """加载单快照 meta 表（例如 industry 的 fetch_date=latest）。"""
         dirs = sorted(base.glob("fetch_date=*"))
-        if not dirs:
-            return pd.DataFrame()
-        latest = dirs[-1]
-        parquets = sorted(latest.glob("*.parquet"))
+        if dirs:
+            latest = dirs[-1]
+            parquets = sorted(latest.glob("*.parquet"))
+            source_label = latest.name
+        else:
+            parquets = sorted(
+                f for f in base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")
+            )
+            source_label = parquets[-1].name if parquets else ""
         if not parquets:
             return pd.DataFrame()
         try:
-            df = pd.read_parquet(parquets[0])
+            df = pd.read_parquet(parquets[-1])
             if "symbol" in df.columns:
                 df["symbol"] = df["symbol"].str.lower()
             logger.info(
                 "Loaded meta snapshot '%s': %d rows from %s",
                 table,
                 len(df),
-                latest.name,
+                source_label,
             )
             return df
         except Exception as e:

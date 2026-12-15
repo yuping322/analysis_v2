@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-from analysis_v2.core.config import CACHE_DIR
+from analysis_v2.core.config import MARKET_DATA_DIR, STORAGE_LAYOUT
 
 logger = logging.getLogger(__name__)
 
@@ -82,9 +82,22 @@ def _write_to_cache(table: str, date: str, df: pd.DataFrame) -> None:
     opt-in 路径，不是给因子批量计算并发场景设计的（那条路径已改为
     write_cache=False，见 factors/defense_panel_base.py）。
     """
+    if STORAGE_LAYOUT == "coarse":
+        try:
+            from analysis_v2.core.store.manager import StoreManager
+            from analysis_v2.schemas import TABLES
+
+            if TABLES.has(table):
+                StoreManager(MARKET_DATA_DIR, table_registry=TABLES).upsert_write(
+                    table, df, partition_value=date
+                )
+                return
+        except Exception as e:
+            logger.warning("Coarse cache write fallback for %s: %s", table, e)
+
     from analysis_v2.core.store.parquet import write_atomic_parquet
 
-    target = CACHE_DIR / "market_data" / "daily" / table / f"date={date}"
+    target = MARKET_DATA_DIR / "daily" / table / f"date={date}"
     target.mkdir(parents=True, exist_ok=True)
     write_atomic_parquet(df, target / "data.parquet")
 
@@ -157,16 +170,8 @@ def load_event_panel(
     Returns:
         DataFrame 包含 date, symbol, <columns>；无可读数据时返回 None
     """
-    base = CACHE_DIR / "market_data" / "daily" / subdir
+    base = MARKET_DATA_DIR / "daily" / subdir
     if not base.exists():
-        return None
-
-    dirs = sorted(d for d in base.glob("date=*"))
-    if start_date:
-        dirs = [d for d in dirs if d.name.split("=")[1] >= start_date]
-    if end_date:
-        dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
-    if not dirs:
         return None
 
     read_cols = ["symbol"]
@@ -176,6 +181,33 @@ def load_event_panel(
                 read_cols.append(c)
 
     pieces: list[pd.DataFrame] = []
+
+    # 1) Coarse bucket parquet files directly under base (e.g. 2025.parquet, 2026.parquet)
+    coarse_files = sorted(
+        f for f in base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")
+    )
+    for fpath in coarse_files:
+        coarse_cols = list(dict.fromkeys(["date", *read_cols]))
+        try:
+            df = pd.read_parquet(fpath, columns=coarse_cols)
+        except Exception as e:
+            raise RuntimeError(f"corrupt parquet: {fpath}") from e
+        if df.empty or "date" not in df.columns:
+            continue
+        df["date"] = pd.to_datetime(df["date"], errors="coerce")
+        if start_date:
+            df = df[df["date"] >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df[df["date"] <= pd.Timestamp(end_date)]
+        if not df.empty:
+            pieces.append(df)
+
+    # 2) Legacy Hive date=YYYY-MM-DD/ directories
+    dirs = sorted(d for d in base.glob("date=*"))
+    if start_date:
+        dirs = [d for d in dirs if d.name.split("=")[1] >= start_date]
+    if end_date:
+        dirs = [d for d in dirs if d.name.split("=")[1] <= end_date]
     for d in dirs:
         date_str = d.name.split("=")[1]
         for fn in ("data.parquet", "part_0000.parquet", "data_0.parquet"):

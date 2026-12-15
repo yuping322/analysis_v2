@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 def _supply_close_and_pchg(
     df: pd.DataFrame,
-    market_data_dir: str | Path = "data_cache/market_data/daily/stock_daily",
+    market_data_dir: str | Path | None = None,
 ) -> pd.DataFrame:
     """从 market_data 补充 close 价格并计算 pchg。
 
@@ -41,7 +41,11 @@ def _supply_close_and_pchg(
     - 若存在：检查非空比例，若大部分缺失则从 market_data 补充
     - 若不存在：直接从 market_data 加载 close 并计算 pchg
     """
-    market_dir = Path(market_data_dir)
+    if market_data_dir is None:
+        from analysis_v2.core.config import MARKET_DATA_DIR
+        market_dir = MARKET_DATA_DIR / "daily" / "stock_daily"
+    else:
+        market_dir = Path(market_data_dir)
     n_total = len(df)
 
     # 准备日期字符串列
@@ -67,13 +71,28 @@ def _supply_close_and_pchg(
             "是" if close_ratio < 0.8 else "否",
         )
 
-    # 加载 market_data 用于 close/pchg（只加载 df 中日期范围的目录，加速）
-    market_dir = Path(market_data_dir)
+    # 加载 market_data 用于 close/pchg（兼容粗粒度 *.parquet 与传统 date=* 目录）
     date_strs = df["_date_str"].str[:10].unique()  # e.g. "2026-01-05"
     relevant_dates = sorted(set(date_strs))
+    relevant_set = set(relevant_dates)
     if len(relevant_dates) > 0:
-        # 只加载相关的日期子目录
         price_chunks = []
+        relevant_years = {d[:4] for d in relevant_dates}
+        if market_dir.exists():
+            for fp in sorted(market_dir.glob("*.parquet")):
+                if not fp.is_file() or fp.name.endswith(".tmp"):
+                    continue
+                if relevant_years and not any(fp.stem.startswith(y) for y in relevant_years):
+                    continue
+                try:
+                    df_price = pd.read_parquet(fp, columns=["symbol", "date", "close"])
+                    if not df_price.empty:
+                        _ds = pd.to_datetime(df_price["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+                        df_price = df_price[_ds.isin(relevant_set)]
+                        if not df_price.empty:
+                            price_chunks.append(df_price)
+                except Exception:
+                    pass
         for date_str in relevant_dates:
             date_dir = market_dir / f"date={date_str}"
             if date_dir.exists():

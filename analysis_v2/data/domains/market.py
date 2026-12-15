@@ -56,17 +56,54 @@ def _read_glob_series(
     """
     import pandas as pd
 
+    frames = []
+    # 1) Coarse bucket parquet files directly under base (e.g. 2025.parquet, 2026.parquet)
+    coarse_files = sorted(
+        p for p in _glob.glob(os.path.join(base, "*.parquet")) if not p.endswith(".tmp")
+    )
+    start_year = start[:4] if len(start) >= 4 else ""
+    end_year = end[:4] if len(end) >= 4 else ""
+    for fp in coarse_files:
+        stem = os.path.splitext(os.path.basename(fp))[0]
+        if len(stem) == 4 and stem.isdigit():
+            if (start_year and stem < start_year) or (end_year and stem > end_year):
+                continue
+        try:
+            seg = pd.read_parquet(fp)
+        except Exception:
+            continue
+        if seg.empty or "date" not in seg.columns:
+            continue
+        dt_series = pd.to_datetime(seg["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+        mask = (dt_series >= start) & (dt_series <= end)
+        seg = seg.loc[mask].copy()
+        if seg.empty:
+            continue
+        seg["date"] = dt_series.loc[mask]
+        if keep_cols is not None:
+            cols_to_keep = [c for c in keep_cols if c in seg.columns]
+            if "date" not in cols_to_keep:
+                cols_to_keep.append("date")
+            seg = seg[cols_to_keep]
+        if code_col not in seg.columns or seg[code_col].isna().all():
+            for alt in ("ts_code", "symbol"):
+                if alt in seg.columns and not seg[alt].isna().all():
+                    seg[code_col] = seg[alt]
+                    break
+        if code_col not in seg.columns:
+            continue
+        matched = seg[seg[code_col].isin(codes)]
+        if not matched.empty:
+            frames.append(matched)
+
+    # 2) Legacy Hive date=YYYY-MM-DD/*.parquet directories
     all_dirs = sorted(_glob.glob(os.path.join(base, "date=*")))
     prefix = "date="
     date_parts = [
-        dn[len(prefix) :]
+        dn
         for d in all_dirs
         if len(dn := os.path.basename(d)[len(prefix) :]) == 10 and start <= dn <= end
     ]
-    if not date_parts:
-        return pd.DataFrame()
-
-    frames = []
     for dt_str in date_parts:
         part_dir = os.path.join(base, f"date={dt_str}")
         parq = sorted(_glob.glob(os.path.join(part_dir, "*.parquet")))

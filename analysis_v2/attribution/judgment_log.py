@@ -184,7 +184,7 @@ class JudgmentLog:
             horizon_days: 验证窗口列表，默认 [20, 60, 120]
             judgment_ids: 仅计算指定 judgment，None 则计算所有
             market_data_glob: 行情 Parquet 文件 glob，如
-                "data_cache/market_data/daily/stock_daily/*/*.parquet"
+                str(MARKET_DATA_DIR / "daily" / "stock_daily" / "**" / "*.parquet")
                 提供时使用真实数据；None 则用模拟数据占位
 
         Returns:

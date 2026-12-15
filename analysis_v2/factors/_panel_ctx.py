@@ -125,6 +125,11 @@ class PanelContext:
         self._amount: np.ndarray | None = None
         self._turnover_rate: np.ndarray | None = None
 
+        self._symbols = symbols
+        self._start_dt = start_dt
+        self._end_dt = end_dt
+        self._data_source = data_source
+
         self._fin_cache: dict[str, np.ndarray] = {}
         self._val_cache: dict[str, np.ndarray] = {}
         self._bcast_cache: dict[str, np.ndarray] = {}
@@ -132,18 +137,25 @@ class PanelContext:
         self._ind_cache: dict[str, np.ndarray] = {}
         self._analyst_cache: dict[str, np.ndarray] = {}
 
+        self._fin_loaded = False
+        self._val_loaded = False
+        self._bcast_loaded = False
+        self._evt_loaded = False
+        self._ind_loaded = False
+        self._analyst_loaded = False
+
         if include_financial and symbols is not None and data_source is not None:
-            self._load_financial(symbols, start_dt, end_dt, data_source)
+            self._ensure_financial()
         if include_valuation and symbols is not None and data_source is not None:
-            self._load_valuation(symbols, start_dt, end_dt, data_source)
+            self._ensure_valuation()
         if include_broadcast and symbols is not None and data_source is not None:
-            self._load_broadcast(symbols, start_dt, end_dt, data_source)
+            self._ensure_broadcast()
         if include_events and symbols is not None and data_source is not None:
-            self._load_events(symbols, start_dt, end_dt, data_source)
+            self._ensure_events()
         if include_industry and symbols is not None and data_source is not None:
-            self._load_industry(symbols, data_source)
+            self._ensure_industry()
         if include_analyst and symbols is not None and data_source is not None:
-            self._load_analyst(symbols, start_dt, end_dt, data_source)
+            self._ensure_analyst()
 
     def _col_or_zeros(self, col: str, dtype=np.float32) -> np.ndarray:
         if self.daily is not None and col in self.daily.columns:
@@ -154,8 +166,79 @@ class PanelContext:
 
     # ── 非 OHLCV 数据加载 ──
 
+    def _ensure_financial(self) -> None:
+        if self._fin_loaded:
+            return
+        with self._cache_lock:
+            if self._fin_loaded:
+                return
+            if self._symbols is not None and self._data_source is not None:
+                self._load_financial(
+                    self._symbols, self._start_dt, self._end_dt, self._data_source
+                )
+            self._fin_loaded = True
+
+    def _ensure_valuation(self) -> None:
+        if self._val_loaded:
+            return
+        with self._cache_lock:
+            if self._val_loaded:
+                return
+            if self._symbols is not None and self._data_source is not None:
+                self._load_valuation(
+                    self._symbols, self._start_dt, self._end_dt, self._data_source
+                )
+            self._val_loaded = True
+
+    def _ensure_broadcast(self) -> None:
+        if self._bcast_loaded:
+            return
+        with self._cache_lock:
+            if self._bcast_loaded:
+                return
+            if self._symbols is not None and self._data_source is not None:
+                self._load_broadcast(
+                    self._symbols, self._start_dt, self._end_dt, self._data_source
+                )
+            self._bcast_loaded = True
+
+    def _ensure_events(self) -> None:
+        if self._evt_loaded:
+            return
+        with self._cache_lock:
+            if self._evt_loaded:
+                return
+            if self._symbols is not None and self._data_source is not None:
+                self._load_events(
+                    self._symbols, self._start_dt, self._end_dt, self._data_source
+                )
+            self._evt_loaded = True
+
+    def _ensure_industry(self) -> None:
+        if self._ind_loaded:
+            return
+        with self._cache_lock:
+            if self._ind_loaded:
+                return
+            if self._symbols is not None and self._data_source is not None:
+                self._load_industry(self._symbols, self._data_source)
+            self._ind_loaded = True
+
+    def _ensure_analyst(self) -> None:
+        if self._analyst_loaded:
+            return
+        with self._cache_lock:
+            if self._analyst_loaded:
+                return
+            if self._symbols is not None and self._data_source is not None:
+                self._load_analyst(
+                    self._symbols, self._start_dt, self._end_dt, self._data_source
+                )
+            self._analyst_loaded = True
+
     @property
     def report_months(self):
+        self._ensure_financial()
         if "_report_months" in self.__dict__:
             return self._report_months
         n = len(self.daily) if self.daily is not None else 0
@@ -809,6 +892,7 @@ class PanelContext:
     # ── 非 OHLCV 数据访问器 ──
 
     def fin(self, name: str) -> np.ndarray:
+        self._ensure_financial()
         if name in self._fin_cache:
             arr = self._fin_cache[name]
             # Ensure 1D — ravel 2D arrays that may come from empty multi-column
@@ -922,27 +1006,32 @@ class PanelContext:
         return lag_ndarray(val, self.gl, self._report_months, n)
 
     def val(self, name: str) -> np.ndarray:
+        self._ensure_valuation()
         if name in self._val_cache:
             return self._val_cache[name]
         return np.full(len(self.daily), np.nan, dtype=np.float32)
 
     def bcast(self, name: str) -> np.ndarray:
+        self._ensure_broadcast()
         if name in self._bcast_cache:
             return self._bcast_cache[name]
         return np.full(len(self.daily), np.nan, dtype=np.float32)
 
     def evt(self, name: str) -> np.ndarray:
+        self._ensure_events()
         if name in self._evt_cache:
             return self._evt_cache[name]
         return np.full(len(self.daily), np.nan, dtype=np.float32)
 
     def ind_is(self, name: str) -> np.ndarray:
+        self._ensure_industry()
         key = f"industry_{name}"
         if key in self._ind_cache:
             return (self._ind_cache[key] > 0.5).astype(bool)
         return np.full(len(self.daily), False, dtype=bool)
 
     def analyst(self, name: str) -> np.ndarray:
+        self._ensure_analyst()
         key = f"analyst_{name}"
         if key in self._analyst_cache:
             return self._analyst_cache[key]

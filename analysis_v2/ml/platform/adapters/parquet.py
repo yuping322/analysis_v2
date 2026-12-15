@@ -25,7 +25,9 @@ def parquet_reader(path: str) -> pd.DataFrame:
 class ParquetAdapter:
     """Adapter that wraps Parquet data into a platform Context."""
 
-    MARKET_DATA_DIR: Path = Path("data_cache/market_data")
+    from analysis_v2.core.config import MARKET_DATA_DIR as _CFG_MARKET_DATA_DIR
+
+    MARKET_DATA_DIR: Path = _CFG_MARKET_DATA_DIR
 
     @classmethod
     def to_context(

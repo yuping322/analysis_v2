@@ -1113,7 +1113,9 @@ else:
         v = np.asarray(values).ravel()
         g = np.asarray(group_labels).ravel()
         df = pd.DataFrame({"_v": v, "_g": g})
-        return df.groupby("_g")["_v"].transform(lambda x: x.pct_change(periods=periods))
+        return df.groupby("_g")["_v"].transform(
+            lambda x: x.pct_change(periods=periods, fill_method=None)
+        )
 
     def shift(values, group_labels, periods=1) -> pd.Series:
         v = _to_float64(values)
@@ -1705,7 +1707,7 @@ else:
                 result[i] = cur_decum
             return pd.Series(result, index=grp.index)
 
-        result = df.groupby("_g", sort=False).apply(_decum_group)
+        result = df.groupby("_g", sort=False)[["_v", "_rm"]].apply(_decum_group)
         return result.values
 
     def _decumulate_quarterly(values, gids, ng, report_months, fill_na=np.nan):
@@ -1731,6 +1733,11 @@ else:
         pid = _period_id_within_group(rm, g)
         df = pd.DataFrame({"_v": v, "_g": g, "_pid": pid}).reset_index(drop=True)
         valid = df["_pid"] >= 0
+        if not valid.any():
+            return pd.Series(
+                np.full(len(df), np.nan, dtype=np.float64),
+                index=values.index if isinstance(values, pd.Series) else None,
+            )
         period_first = df[valid].groupby(["_g", "_pid"], sort=False)["_v"].first()
         shifted = period_first.groupby(level="_g").shift(n)
         shifted_df = shifted.reset_index().rename(columns={"_v": "_shifted_v"})
@@ -1750,6 +1757,11 @@ else:
         pid = _period_id_within_group(rm, g)
         df = pd.DataFrame({"_v": v, "_g": g, "_pid": pid}).reset_index(drop=True)
         valid = df["_pid"] >= 0
+        if not valid.any():
+            return pd.Series(
+                np.full(len(df), np.nan, dtype=np.float64),
+                index=values.index if isinstance(values, pd.Series) else None,
+            )
         period_first = df[valid].groupby(["_g", "_pid"], sort=False)["_v"].first()
         rolled = period_first.groupby(level="_g").transform(
             lambda x: x.rolling(window=n_periods, min_periods=minp).sum()

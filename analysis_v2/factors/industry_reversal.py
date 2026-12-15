@@ -39,7 +39,7 @@ def _industry_classification_map(level: str = "sw_l1") -> dict[str, str]:
     if "industry_l2" in meta.columns:
         raw_ind = meta["industry_l2"].astype(str)
         meta["industry_name"] = raw_ind.map(
-            lambda c: normalize_industry_name(c, level=level)
+            lambda c: normalize_industry_name(c)
         )
     else:
         meta["industry_name"] = "OTHER"
@@ -62,7 +62,24 @@ class BaseIndustryReversalFactor(FactorBase):
     min_history = 30
 
     def _get_industry_map(self) -> dict[str, str]:
-        return _industry_classification_map()
+        ind_map = _industry_classification_map()
+        if ind_map:
+            return ind_map
+        try:
+            ind_df = self.data_source.get_industry()
+        except Exception:
+            return {}
+        if ind_df is None or ind_df.empty or "symbol" not in ind_df.columns:
+            return {}
+        col = next(
+            (c for c in ("industry_l1", "industry_l2", "industry") if c in ind_df.columns),
+            None,
+        )
+        if col is None:
+            return {}
+        syms = ind_df["symbol"].astype(str).str.lower()
+        names = ind_df[col].astype(str).map(lambda c: normalize_industry_name(c))
+        return dict(zip(syms, names, strict=True))
 
     def _compute_industry_reversal(
         self, symbol: str, window: int, end_date: str | None = None, **kwargs
@@ -83,8 +100,11 @@ class BaseIndustryReversalFactor(FactorBase):
         if "close" not in df.columns:
             return pd.Series(dtype=float)
 
-        close = df["close"].astype(float)
-        dates = pd.to_datetime(df["date"])
+        dates = (
+            pd.to_datetime(df["date"])
+            if "date" in df.columns
+            else pd.to_datetime(df.index)
+        )
 
         # Get industry classification
         ind_map = self._get_industry_map()

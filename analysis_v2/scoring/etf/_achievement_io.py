@@ -20,7 +20,9 @@ from typing import Any
 
 import pandas as pd
 
-ACH_CACHE_BASE = "data_cache/market_data/meta/achievement_xq"
+from analysis_v2.core.config import MARKET_DATA_DIR as _MARKET_DATA_DIR
+
+ACH_CACHE_BASE = str(_MARKET_DATA_DIR / "meta" / "achievement_xq")
 _RATE_LIMIT = 0.15
 
 

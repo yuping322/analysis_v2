@@ -36,7 +36,7 @@ def age_filter(listing_date: str | None) -> tuple[bool, str]:
         age_days = (datetime.today() - dt).days
         if age_days < 180:
             return False, f"成立不满半年({age_days}天)"
-    except:
+    except Exception:
         return False, "成立日期格式错误"
     return True, ""
 

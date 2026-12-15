@@ -114,10 +114,17 @@ def _load_daily(
     Matches scripts/strategy_b/compute_factors.py::_load_daily.
     """
     base = MARKET_DATA_DIR / "daily" / subdir
+    coarse_files = sorted(
+        f for f in _glob.glob(str(base / "*.parquet")) if not f.endswith(".tmp")
+    )
     files = sorted(_glob.glob(str(base / "date=*/data.parquet")))
-    if not files:
+    if not files and not coarse_files:
         raise FileNotFoundError(f"No data found in {base}")
     parts = []
+    for cf in coarse_files:
+        df_part = pd.read_parquet(cf)
+        if not df_part.empty:
+            parts.append(df_part)
     for f in files:
         date_str = Path(f).parent.name.replace("date=", "")
         date_compact = date_str.replace("-", "")
@@ -174,15 +181,13 @@ def load_raw_market_data(
 
     ind_files = sorted(
         _glob.glob(
-            str(
-                CACHE_DIR
-                / "market_data"
-                / "meta"
-                / "industry"
-                / "fetch_date=*"
-                / "*.parquet"
-            )
+            str(MARKET_DATA_DIR / "meta" / "industry" / "fetch_date=*" / "*.parquet")
         )
+        + [
+            f
+            for f in _glob.glob(str(MARKET_DATA_DIR / "meta" / "industry" / "*.parquet"))
+            if not f.endswith(".tmp")
+        ]
     )
     if ind_files:
         ind_df = pd.read_parquet(ind_files[-1])

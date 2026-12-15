@@ -19,11 +19,11 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 # ── 数据路径常量 ──────────────────────────────────────────────────
-from analysis_v2.core.config import TEMP_THEME_DIR
+from analysis_v2.core.config import MARKET_DATA_DIR, TEMP_THEME_DIR
 
 CACHE_DIR = TEMP_THEME_DIR
-STOCK_DAILY_GLOB = "data_cache/market_data/daily/stock_daily/*/*.parquet"
-INDEX_DAILY_GLOB = "data_cache/market_data/daily/index_daily/*/*.parquet"
+STOCK_DAILY_GLOB = str(MARKET_DATA_DIR / "daily" / "stock_daily" / "**" / "*.parquet")
+INDEX_DAILY_GLOB = str(MARKET_DATA_DIR / "daily" / "index_daily" / "**" / "*.parquet")
 
 # ── 统一缓存模块（也写入 data_cache/theme/） ────────────────────────
 from analysis_v2.core.theme_cache import get_dict, set_dict
@@ -40,7 +40,7 @@ def load_benchmark_returns(start=None, end=None, index_code="000300.SH"):
 
     from analysis_v2.core.config import MARKET_DATA_DIR
 
-    glob_path = str(MARKET_DATA_DIR / "daily" / "index_daily" / "*" / "*.parquet")
+    glob_path = str(MARKET_DATA_DIR / "daily" / "index_daily" / "**" / "*.parquet")
     query = f"""SELECT index_code, date, close,
         LAG(close) OVER (PARTITION BY index_code ORDER BY date) as prev_close
         FROM read_parquet('{glob_path}') WHERE index_code = ?"""

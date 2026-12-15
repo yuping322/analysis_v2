@@ -2049,10 +2049,13 @@ def load_daily_returns(
     s_dt = pd.to_datetime(start_date) if start_date else pd.Timestamp("2000-01-01")
     e_dt = pd.to_datetime(end_date) if end_date else pd.Timestamp("2030-12-31")
 
-    # Scan partition dirs: format date=YYYY-MM-DD/
+    # Scan partition dirs: format date=YYYY-MM-DD/ or coarse *.parquet
     partition_dirs = sorted(base.glob("date=*"))
-    if not partition_dirs:
-        logger.warning("No partition dirs found in %s", base)
+    coarse_files = sorted(
+        f for f in base.glob("*.parquet") if f.is_file() and not f.name.endswith(".tmp")
+    )
+    if not partition_dirs and not coarse_files:
+        logger.warning("No partition dirs or parquet files found in %s", base)
         return pd.DataFrame()
 
     # 走 FactorCache.load_market_panel 加载 close + pre_close

@@ -38,7 +38,7 @@ def score_return_from_hist(hist_df: pd.DataFrame, weights: dict | None = None) -
         result["1m"] = _safe_pct(last_close, closes[-21]) if n >= 22 else None
         result["3m"] = _safe_pct(last_close, closes[-63]) if n >= 64 else None
         result["6m"] = _safe_pct(last_close, closes[-126]) if n >= 127 else None
-    except:
+    except Exception:
         pass
     result["ytd"] = _safe_pct(last_close, first_close)  # full period proxy
 
@@ -346,7 +346,7 @@ def score_stability_from_achievement(ach_df: pd.DataFrame) -> tuple[float, dict]
                     n, d = str(rank_str).split("/")
                     rank_pct = int(n) / int(d)
                     annual_ranks.append(rank_pct)
-                except:
+                except Exception:
                     pass
 
     if len(annual_ranks) < 2:

@@ -507,7 +507,26 @@ def _fetch_industry_daily(
     """
     import pandas as pd
 
-    raw = pro.sw_daily(start_date=_ts_date(start), end_date=_ts_date(end))
+    # Tushare sw_daily returns ~585 SW indices per trading day and caps single-call
+    # responses at ~4000-6000 rows (~10 trading days). Chunk into 10-calendar-day
+    # slices when a longer range is requested so multi-month syncs never truncate.
+    if start and end:
+        s_dt = pd.Timestamp(start)
+        e_dt = pd.Timestamp(end)
+        parts = []
+        cur = s_dt
+        while cur <= e_dt:
+            nxt = min(cur + pd.Timedelta(days=9), e_dt)
+            part = pro.sw_daily(
+                start_date=cur.strftime("%Y%m%d"),
+                end_date=nxt.strftime("%Y%m%d"),
+            )
+            if part is not None and not part.empty:
+                parts.append(part)
+            cur = nxt + pd.Timedelta(days=1)
+        raw = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame()
+    else:
+        raw = pro.sw_daily(start_date=_ts_date(start), end_date=_ts_date(end))
     if raw is None or raw.empty:
         return pd.DataFrame(columns=_INDUSTRY_DAILY_COLUMNS)
     df = raw.rename(
@@ -525,8 +544,143 @@ def _fetch_industry_daily(
     return df[keep]
 
 
+
+
+_INDEX_DAILY_BASIC_COLUMNS = [
+    "index_code",
+    "date",
+    "pe",
+    "pb",
+    "total_mv",
+    "float_mv",
+    "turnover_rate",
+    "volume_ratio",
+]
+
+_DEFAULT_INDEX_BASIC_CODES = [
+    "000001.SH",
+    "000300.SH",
+    "000905.SH",
+    "000016.SH",
+    "399001.SZ",
+    "399006.SZ",
+]
+
+
+def _fetch_index_daily_basic(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
+    """大盘指数每日指标（PE/PB/市值/换手率），走 pro.index_dailybasic()。"""
+    import pandas as pd
+
+    codes = list(symbols) if symbols else _DEFAULT_INDEX_BASIC_CODES
+    frames = []
+    for code in codes:
+        try:
+            raw = pro.index_dailybasic(
+                ts_code=code,
+                start_date=_ts_date(start),
+                end_date=_ts_date(end),
+            )
+            if raw is not None and not raw.empty:
+                frames.append(raw)
+        except Exception:
+            continue
+    if not frames:
+        return pd.DataFrame(columns=_INDEX_DAILY_BASIC_COLUMNS)
+    df = pd.concat(frames, ignore_index=True).rename(
+        columns={"ts_code": "index_code", "trade_date": "date"}
+    )
+    df["date"] = pd.to_datetime(df["date"], format="%Y%m%d").dt.strftime("%Y-%m-%d")
+    for col in _INDEX_DAILY_BASIC_COLUMNS:
+        if col not in df.columns:
+            df[col] = pd.NA
+    return df[_INDEX_DAILY_BASIC_COLUMNS].drop_duplicates(
+        subset=["index_code", "date"], keep="last"
+    ).reset_index(drop=True)
+
+
+def _fetch_theme_meta(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
+    """主题元数据（基于同花顺概念板块 ths_index）。"""
+    import pandas as pd
+
+    cols = ["name", "description", "keywords", "source"]
+    raw = pro.ths_index(exchange="A", type="N")
+    if raw is None or raw.empty:
+        return pd.DataFrame(columns=cols)
+    df = pd.DataFrame(
+        {
+            "name": raw["name"].astype(str).str.strip(),
+            "description": raw.get("ts_code", pd.Series("", index=raw.index)).astype(str),
+            "keywords": raw["name"].astype(str).str.strip(),
+            "source": "tushare_ths",
+        }
+    )
+    return df.drop_duplicates(subset=["name"], keep="last").reset_index(drop=True)
+
+
+def _fetch_theme_stock(
+    source: Any,
+    pro: Any,
+    start: str | None,
+    end: str | None,
+    symbols: Sequence[str] | None,
+    adjust: str | None,
+) -> pd.DataFrame:
+    """主题-成分股映射（优先本地 concept_members + Tushare ths_member 补充）。"""
+    import pandas as pd
+    from analysis_v2.data.concept_loader import load_concept_board_mapping
+
+    cols = ["theme_name", "symbol", "weight"]
+    rows: list[dict[str, Any]] = []
+    local_map = load_concept_board_mapping()
+    for theme_name, members in local_map.items():
+        if not members:
+            continue
+        w = round(1.0 / len(members), 6)
+        for sym in members:
+            rows.append({"theme_name": theme_name, "symbol": str(sym).upper(), "weight": w})
+
+    if not rows:
+        try:
+            idx_df = pro.ths_index(exchange="A", type="N")
+            if idx_df is not None and not idx_df.empty:
+                for _, r in idx_df.head(30).iterrows():
+                    mem = pro.ths_member(ts_code=str(r["ts_code"]))
+                    if mem is not None and not mem.empty and "con_code" in mem.columns:
+                        syms = mem["con_code"].dropna().astype(str).unique().tolist()
+                        w = round(1.0 / len(syms), 6) if syms else 0.0
+                        for sym in syms:
+                            rows.append(
+                                {"theme_name": str(r["name"]), "symbol": sym.upper(), "weight": w}
+                            )
+        except Exception:
+            pass
+
+    if not rows:
+        return pd.DataFrame(columns=cols)
+    return pd.DataFrame(rows, columns=cols).drop_duplicates(
+        subset=["theme_name", "symbol"], keep="last"
+    ).reset_index(drop=True)
+
+
 FETCHERS: dict[str, Any] = {
     "index_daily": _fetch_index_daily,
+    "index_daily_basic": _fetch_index_daily_basic,
+    "theme_meta": _fetch_theme_meta,
+    "theme_stock": _fetch_theme_stock,
     "index_components": _fetch_index_components,
     "index_minute": _fetch_index_minute,
     "index_monthly": _fetch_index_monthly,
