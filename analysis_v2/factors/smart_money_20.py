@@ -61,38 +61,41 @@ def _smart_money_q(
     vwap = df["amount"] / df["volume"]
 
     n = len(df)
-    q_series = np.full(n, np.nan)
+    q_series = np.full(n, np.nan, dtype=float)
+    if n <= window:
+        return pd.Series(q_series, index=close.index, name="smart_money_q")
 
-    for t in range(window, n):
-        sl = slice(t - window, t)
+    S_arr = np.where(np.isfinite(S.to_numpy(dtype=float)), S.to_numpy(dtype=float), -np.inf)
+    vol_arr = np.where(np.isfinite(df["volume"].to_numpy(dtype=float)), df["volume"].to_numpy(dtype=float), 0.0)
+    amt_arr = np.where(np.isfinite(df["amount"].to_numpy(dtype=float)), df["amount"].to_numpy(dtype=float), 0.0)
 
-        S_w = S.iloc[sl].to_numpy()
-        vol_w = df["volume"].iloc[sl].to_numpy()
-        vwap_w = vwap.iloc[sl].to_numpy()
+    # Windows covering [t-window, t) for t in range(window, n)
+    S_win = np.lib.stride_tricks.sliding_window_view(S_arr[:-1], window)
+    vol_win = np.lib.stride_tricks.sliding_window_view(vol_arr[:-1], window)
+    amt_win = np.lib.stride_tricks.sliding_window_view(amt_arr[:-1], window)
 
-        # 按S降序排列
-        order = np.argsort(S_w)[::-1]
-        S_sorted = S_w[order]
-        vol_sorted = vol_w[order]
-        vwap_sorted = vwap_w[order]
+    order = np.argsort(-S_win, axis=1)
+    vol_sorted = np.take_along_axis(vol_win, order, axis=1)
+    amt_sorted = np.take_along_axis(amt_win, order, axis=1)
 
-        # 取最聪明的 top_pct 成交量
-        cum_vol = np.cumsum(vol_sorted)
-        total_vol = cum_vol[-1]
-        if total_vol <= 0 or np.isnan(total_vol):
-            continue
-        threshold = total_vol * top_pct
-        smart_idx = np.searchsorted(cum_vol, threshold, side="right") + 1
+    cum_vol = np.cumsum(vol_sorted, axis=1)
+    total_vol = cum_vol[:, -1]
+    threshold = total_vol * top_pct
+    # Include the element that crosses threshold (equivalent to searchsorted(..., side='right') + 1)
+    prev_cum = np.concatenate([np.zeros((len(cum_vol), 1)), cum_vol[:, :-1]], axis=1)
+    mask = prev_cum <= threshold[:, None]
+    mask[:, 0] = True
 
-        smart_vol = vol_sorted[:smart_idx]
-        smart_amt = vwap_sorted[:smart_idx] * smart_vol
+    smart_vol = np.where(mask, vol_sorted, 0.0).sum(axis=1)
+    smart_amt = np.where(mask, amt_sorted, 0.0).sum(axis=1)
+    total_amt = amt_win.sum(axis=1)
 
-        smart_vwap = smart_amt.sum() / smart_vol.sum()
-        all_vwap = (vwap_w * vol_w).sum() / vol_w.sum()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        smart_vwap = smart_amt / np.where(smart_vol > 0, smart_vol, np.nan)
+        all_vwap = total_amt / np.where(total_vol > 0, total_vol, np.nan)
+        q_vals = smart_vwap / np.where((all_vwap > 0) & np.isfinite(all_vwap), all_vwap, np.nan)
 
-        if all_vwap > 0 and np.isfinite(all_vwap):
-            q_series[t] = smart_vwap / all_vwap
-
+    q_series[window:] = q_vals
     return pd.Series(q_series, index=close.index, name="smart_money_q")
 
 

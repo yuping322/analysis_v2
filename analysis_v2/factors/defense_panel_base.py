@@ -433,10 +433,38 @@ class DefenseBatchFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         """计算本因子在所有股票上的值"""
-        panels = self._compute_panels(**kwargs)
-        if self.name not in panels:
+        call_kw = dict(kwargs)
+        if start_date and "warmup_start" not in call_kw:
+            call_kw["warmup_start"] = start_date
+        if end_date and "end_date" not in call_kw:
+            call_kw["end_date"] = end_date
+        if "c" not in call_kw or call_kw.get("c") is None:
+            ds = DataSourceContext.get_data_source()
+            if ds is not None and hasattr(ds, "get_market_panels"):
+                try:
+                    mp = ds.get_market_panels(
+                        start=call_kw.get("warmup_start"),
+                        end=call_kw.get("end_date"),
+                        columns=["close", "open", "high", "low", "volume", "amount"],
+                    )
+                    if isinstance(mp, dict) and mp.get("close") is not None and not mp["close"].empty:
+                        call_kw.setdefault("c", mp["close"])
+                        call_kw.setdefault("o", mp.get("open"))
+                        call_kw.setdefault("h", mp.get("high"))
+                        call_kw.setdefault("l", mp.get("low"))
+                        call_kw.setdefault("v", mp.get("volume"))
+                        call_kw.setdefault("a", mp.get("amount"))
+                except Exception:
+                    pass
+        panels = self._compute_panels(**call_kw)
+        panel = panels.get(self.name)
+        if panel is None:
+            for alias in getattr(self, "aliases", ()) or ():
+                if alias in panels:
+                    panel = panels[alias]
+                    break
+        if panel is None:
             return pd.DataFrame()
-        panel = panels[self.name]
         if panel.empty:
             return panel
         if not isinstance(panel.index, pd.DatetimeIndex):

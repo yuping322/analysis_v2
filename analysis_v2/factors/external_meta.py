@@ -723,6 +723,10 @@ class CachedPanelFactor(FactorBase):
         panel = cache.get(
             self.name, start=start_date, end=end_date, ohlcv_fallback=False
         )
+        if (panel is None or panel.empty) and self.name.startswith("talib_"):
+            panel = self._compute_talib_live(
+                symbols=symbols, start_date=start_date, end_date=end_date
+            )
         if panel is None or panel.empty:
             return pd.DataFrame()
         # FactorCache.get 返回 date × symbol 全市场面板，按 symbols 筛列
@@ -730,6 +734,118 @@ class CachedPanelFactor(FactorBase):
         lower_set = {s.lower() for s in symbols}
         keep = [c for c in panel.columns if str(c).lower() in lower_set]
         return panel[keep] if keep else panel
+
+
+
+    def _compute_talib_live(
+        self,
+        symbols: list[str],
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> pd.DataFrame:
+        """缓存未命中时，对小写 talib_* 别名做实时 TA-Lib 面板计算。"""
+        from analysis_v2.data.context import DataSourceContext
+        import numpy as np
+
+        ds = DataSourceContext.get_data_source()
+        if ds is None:
+            return pd.DataFrame()
+
+        # Direct talib.abstract evaluation (fast, zero-recursion)
+
+        # 2) 解析 talib_<func>[_<period>][_<output>] 直接调用 talib.abstract
+        try:
+            import talib
+            from talib import abstract as ta_abs
+        except ImportError:
+            return pd.DataFrame()
+
+        parts = self.name[len("talib_"):].split("_")
+        # 匹配最长有效 TA-Lib 函数名（支持 HT_PHASOR, HT_SINE 等含下划线函数）
+        func_name = None
+        rest: list[str] = []
+        avail_funcs = {fn.lower(): fn for fn in talib.get_functions()}
+        for k in range(min(3, len(parts)), 0, -1):
+            cand = "_".join(parts[:k]).lower()
+            if cand in avail_funcs:
+                func_name = avail_funcs[cand]
+                rest = parts[k:]
+                break
+        if func_name is None:
+            return pd.DataFrame()
+
+        # 解析周期与子输出名
+        period = None
+        out_key = None
+        for tok in rest:
+            if tok.isdigit() and period is None:
+                period = int(tok)
+            else:
+                out_key = tok if out_key is None else f"{out_key}_{tok}"
+
+        # 常见中文/简写输出名映射
+        _OUT_ALIAS = {
+            "dif": "macd",
+            "dea": "macdsignal",
+            "hist": "macdhist",
+            "signal": "macdsignal",
+            "upper": "upperband",
+            "middle": "middleband",
+            "lower": "lowerband",
+            "up": "aroonup",
+            "down": "aroondown",
+            "k": "slowk",
+            "d": "slowd",
+            "fastk": "fastk",
+            "fastd": "fastd",
+        }
+        mapped_out = _OUT_ALIAS.get(out_key, out_key) if out_key else None
+
+        fn = ta_abs.Function(func_name)
+        valid_params = set(fn.parameters.keys())
+        call_params: dict[str, Any] = {}
+        if period is not None and "timeperiod" in valid_params:
+            call_params["timeperiod"] = period
+
+        # 逐股计算（支持 get_stock_daily）
+        smap: dict[str, pd.Series] = {}
+        for sym in symbols:
+            try:
+                df = ds.get_stock_daily(sym, start_date=start_date, end_date=end_date, count=1000)
+                if df is None or df.empty or len(df) < 30:
+                    continue
+                inputs = {
+                    c: np.asarray(df[c], dtype=np.float64)
+                    for c in ("open", "high", "low", "close", "volume")
+                    if c in df.columns
+                }
+                if "close" not in inputs:
+                    continue
+                for c in ("open", "high", "low"):
+                    inputs.setdefault(c, inputs["close"])
+                inputs.setdefault("volume", np.ones_like(inputs["close"]))
+                raw_out = fn(inputs, **call_params)
+                if isinstance(raw_out, (list, tuple)):
+                    out_names = [n.lower() for n in fn.output_names]
+                    sel_idx = 0
+                    if mapped_out:
+                        for i, on in enumerate(out_names):
+                            if on == mapped_out or on.endswith(mapped_out):
+                                sel_idx = i
+                                break
+                    arr = np.asarray(raw_out[sel_idx], dtype=np.float64)
+                else:
+                    arr = np.asarray(raw_out, dtype=np.float64)
+                ser = pd.Series(arr, index=df.index)
+                if ser.notna().any():
+                    smap[sym] = ser
+            except Exception:
+                continue
+        if not smap:
+            return pd.DataFrame()
+        out_df = pd.DataFrame(smap)
+        out_df.index = pd.to_datetime(out_df.index)
+        return out_df.sort_index()
 
 
 def _build_meta_rows() -> list[dict[str, str]]:

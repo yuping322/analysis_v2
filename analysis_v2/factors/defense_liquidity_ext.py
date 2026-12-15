@@ -93,7 +93,23 @@ class LiquidityTurnoverFactor(FactorBase):
 
 
 def _load_daily_turnover(symbol, end_date=None, count=500):
-    """从 stock_daily 加载 turnover_rate。"""
+    """从 DataSourceContext 或 stock_daily 缓存加载换手率序列。"""
+    from analysis_v2.data.context import DataSourceContext
+
+    ds = DataSourceContext.get_data_source()
+    if ds is not None and hasattr(ds, "get_stock_daily"):
+        try:
+            fetch_n = max((count or 500) + WARMUP_MARGIN, 500)
+            df = ds.get_stock_daily(symbol, end_date=end_date, count=fetch_n)
+            if df is not None and not df.empty:
+                for col in ("turnover_rate", "turnover", "turn", "turnover_ratio"):
+                    if col in df.columns and df[col].notna().any():
+                        s = df[col].astype(float).dropna()
+                        if count and len(s) > count:
+                            s = s.iloc[-count:]
+                        return s
+        except Exception:
+            pass
     cache = FactorCache()
     if end_date and count:
         from datetime import timedelta

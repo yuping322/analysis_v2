@@ -227,7 +227,7 @@ class IndicatorFactor(FactorBase):
         col_map: dict[str, np.ndarray] = {}
         for c in ("close", "open", "high", "low", "volume", "amount"):
             if c in panel.columns:
-                col_map[c] = panel[c].values
+                col_map[c] = np.ascontiguousarray(panel[c].to_numpy(dtype=np.float64))
 
         gl = _get_group_labels(panel)
         ng = int(gl.max()) + 1 if len(gl) > 0 else 0
@@ -288,6 +288,11 @@ class IndicatorFactor(FactorBase):
                     if idx < len(outputs) and outputs[idx] is not None:
                         result_arrs[name][s:e] = outputs[idx]
 
+        if n_outputs == 1:
+            only_arr = next(iter(result_arrs.values()))
+            return vec_to_wide(
+                only_arr, ctx, symbols, start_date, self.name, **kwargs
+            )
         frames: list[pd.DataFrame] = []
         for name, arr in result_arrs.items():
             wide = vec_to_wide(

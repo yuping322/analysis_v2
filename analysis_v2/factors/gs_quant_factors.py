@@ -19,78 +19,97 @@ logger = logging.getLogger(__name__)
 
 
 def gs_sharpe_wrapper(
-    close: pd.Series, risk_free_rate: float = 0.02, annualization_factor: int = 252
+    close: pd.Series,
+    risk_free_rate: float = 0.02,
+    annualization_factor: int = 252,
+    window: int = 60,
 ) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    val = gs.gs_sharpe_ratio(returns, risk_free_rate, annualization_factor)
-    return pd.Series(
-        [val], index=[returns.index[-1]] if len(returns) > 0 else close.index[-1:]
-    )
+    """PIT-safe rolling annualized Sharpe ratio."""
+    returns = close.pct_change(fill_method=None)
+    rf_daily = risk_free_rate / float(annualization_factor)
+    excess = returns - rf_daily
+    mean = excess.rolling(window=window, min_periods=max(20, window // 2)).mean()
+    std = returns.rolling(window=window, min_periods=max(20, window // 2)).std()
+    return (mean / std.replace(0, np.nan)) * np.sqrt(annualization_factor)
 
 
 def gs_sortino_wrapper(
-    close: pd.Series, risk_free_rate: float = 0.02, annualization_factor: int = 252
+    close: pd.Series,
+    risk_free_rate: float = 0.02,
+    annualization_factor: int = 252,
+    window: int = 60,
 ) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    val = gs.gs_sortino_ratio(returns, risk_free_rate, annualization_factor)
-    return pd.Series(
-        [val], index=[returns.index[-1]] if len(returns) > 0 else close.index[-1:]
-    )
+    """PIT-safe rolling annualized Sortino ratio."""
+    returns = close.pct_change(fill_method=None)
+    rf_daily = risk_free_rate / float(annualization_factor)
+    excess = returns - rf_daily
+    down_sq = np.minimum(excess, 0.0) ** 2
+    min_p = max(20, window // 2)
+    mean = excess.rolling(window=window, min_periods=min_p).mean()
+    dd = np.sqrt(down_sq.rolling(window=window, min_periods=min_p).mean())
+    return (mean / dd.replace(0, np.nan)) * np.sqrt(annualization_factor)
 
 
-def gs_omega_wrapper(close: pd.Series, threshold: float = 0.0) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    val = gs.gs_omega_ratio(returns, threshold)
-    return pd.Series(
-        [val], index=[returns.index[-1]] if len(returns) > 0 else close.index[-1:]
-    )
+def gs_omega_wrapper(
+    close: pd.Series, threshold: float = 0.0, window: int = 60
+) -> pd.Series:
+    """PIT-safe rolling Omega ratio."""
+    returns = close.pct_change(fill_method=None)
+    min_p = max(20, window // 2)
+    gains = np.maximum(returns - threshold, 0.0).rolling(window=window, min_periods=min_p).sum()
+    losses = np.maximum(threshold - returns, 0.0).rolling(window=window, min_periods=min_p).sum()
+    return gains / losses.replace(0, np.nan)
 
 
-def gs_var_wrapper(close: pd.Series, alpha: float = 0.95) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    val = gs.gs_var_historical(returns, alpha)
-    return pd.Series(
-        [val], index=[returns.index[-1]] if len(returns) > 0 else close.index[-1:]
-    )
+def gs_var_wrapper(
+    close: pd.Series, alpha: float = 0.95, window: int = 60
+) -> pd.Series:
+    """PIT-safe rolling historical VaR (positive loss magnitude)."""
+    returns = close.pct_change(fill_method=None)
+    return -returns.rolling(window=window, min_periods=max(20, window // 2)).quantile(1.0 - alpha)
 
 
-def gs_es_wrapper(close: pd.Series, alpha: float = 0.95) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    val = gs.gs_es_historical(returns, alpha)
-    return pd.Series(
-        [val], index=[returns.index[-1]] if len(returns) > 0 else close.index[-1:]
-    )
+def gs_es_wrapper(
+    close: pd.Series, alpha: float = 0.95, window: int = 60
+) -> pd.Series:
+    """PIT-safe rolling historical Expected Shortfall (CVaR)."""
+    returns = close.pct_change(fill_method=None).to_numpy(dtype=float)
+    n = len(returns)
+    out = np.full(n, np.nan)
+    q_tail = max(1, int(np.floor((1.0 - alpha) * window)))
+    if n >= window:
+        win_view = np.lib.stride_tricks.sliding_window_view(returns, window)
+        finite_cnt = np.isfinite(win_view).sum(axis=1)
+        filled = np.where(np.isfinite(win_view), win_view, np.inf)
+        part = np.partition(filled, q_tail - 1, axis=1)[:, :q_tail]
+        es_vals = -np.nanmean(np.where(np.isfinite(part), part, np.nan), axis=1)
+        out[window - 1 :] = np.where(finite_cnt >= max(20, window // 2), es_vals, np.nan)
+    return pd.Series(out, index=close.index)
 
 
-def gs_skewness_wrapper(close: pd.Series) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    val = gs.gs_skewness(returns)
-    return pd.Series(
-        [val], index=[returns.index[-1]] if len(returns) > 0 else close.index[-1:]
-    )
+def gs_skewness_wrapper(close: pd.Series, window: int = 60) -> pd.Series:
+    """PIT-safe rolling return skewness."""
+    returns = close.pct_change(fill_method=None)
+    return returns.rolling(window=window, min_periods=max(20, window // 2)).skew()
 
 
-def gs_kurtosis_wrapper(close: pd.Series) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    val = gs.gs_kurtosis(returns)
-    return pd.Series(
-        [val], index=[returns.index[-1]] if len(returns) > 0 else close.index[-1:]
-    )
+def gs_kurtosis_wrapper(close: pd.Series, window: int = 60) -> pd.Series:
+    """PIT-safe rolling return kurtosis (Pearson = Fisher + 3)."""
+    returns = close.pct_change(fill_method=None)
+    return returns.rolling(window=window, min_periods=max(20, window // 2)).kurt() + 3.0
 
 
-def gs_excess_kurtosis_wrapper(close: pd.Series) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    val = gs.gs_excess_kurtosis(returns)
-    return pd.Series(
-        [val], index=[returns.index[-1]] if len(returns) > 0 else close.index[-1:]
-    )
+def gs_excess_kurtosis_wrapper(close: pd.Series, window: int = 60) -> pd.Series:
+    """PIT-safe rolling return excess kurtosis (Fisher)."""
+    returns = close.pct_change(fill_method=None)
+    return returns.rolling(window=window, min_periods=max(20, window // 2)).kurt()
 
 
-def gs_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
-    returns = close.pct_change(fill_method=None).dropna()
-    result = returns.rolling(window=lags * 2 + 1).apply(
-        lambda x: pd.Series(x).autocorr(lag=lags), raw=False
-    )
+def gs_autocorrelation_wrapper(close: pd.Series, lags: int = 5, window: int = 30) -> pd.Series:
+    """Vectorized PIT-safe rolling lagged autocorrelation."""
+    returns = close.pct_change(fill_method=None)
+    win = max(window, lags * 3 + 2)
+    result = returns.rolling(window=win, min_periods=max(lags * 2 + 1, 12)).corr(returns.shift(lags))
     result.name = "autocorrelation"
     return result
 
@@ -98,12 +117,10 @@ def gs_autocorrelation_wrapper(close: pd.Series, lags: int = 5) -> pd.Series:
 def gs_partial_autocorrelation_wrapper(
     close: pd.Series, lags: int = 5, window: int = 60
 ) -> pd.Series:
-    """PIT-safe rolling partial/lagged autocorrelation (fixes full-sample broadcast)."""
-    returns = close.pct_change(fill_method=None).dropna()
+    """Vectorized PIT-safe rolling lagged autocorrelation."""
+    returns = close.pct_change(fill_method=None)
     win = max(window, lags * 3 + 2)
-    result = returns.rolling(window=win, min_periods=max(lags * 2 + 1, 12)).apply(
-        lambda x: pd.Series(x).autocorr(lag=lags), raw=False
-    )
+    result = returns.rolling(window=win, min_periods=max(lags * 2 + 1, 12)).corr(returns.shift(lags))
     result.name = "partial_autocorrelation"
     return result
 

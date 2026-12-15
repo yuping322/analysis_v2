@@ -92,14 +92,28 @@ def _load_breadth_base(start_date: str | None, end_date: str | None) -> pd.DataF
     Returns:
         date-indexed DataFrame，列: advances, declines, adv_vol, decl_vol, net_advances
     """
-    cache = FactorCache()
-    panels = cache.load_market_panel(
-        start_date or "2018-01-01",
-        end_date or "2025-12-31",
-        columns=["close", "volume"],
-    )
-    close = panels.get("close", pd.DataFrame())
-    volume = panels.get("volume", pd.DataFrame())
+    from analysis_v2.data.context import DataSourceContext
+
+    close = pd.DataFrame()
+    volume = pd.DataFrame()
+    ds = DataSourceContext.get_data_source()
+    if ds is not None and hasattr(ds, "get_market_panels"):
+        try:
+            mp = ds.get_market_panels(start=start_date, end=end_date, columns=["close", "volume"])
+            if isinstance(mp, dict) and mp.get("close") is not None and not mp["close"].empty:
+                close = mp["close"]
+                volume = mp.get("volume", pd.DataFrame())
+        except Exception:
+            pass
+    if close.empty:
+        cache = FactorCache()
+        panels = cache.load_market_panel(
+            start_date or "2018-01-01",
+            end_date or "2025-12-31",
+            columns=["close", "volume"],
+        )
+        close = panels.get("close", pd.DataFrame())
+        volume = panels.get("volume", pd.DataFrame())
     if close.empty:
         return pd.DataFrame()
     rets = close.pct_change()

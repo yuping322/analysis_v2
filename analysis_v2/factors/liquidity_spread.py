@@ -98,16 +98,38 @@ class RollSpreadFactor(FactorBase):
             return pd.Series(dtype=float)
 
         ret = df["close"].astype(float).pct_change(fill_method=None)
-        autocov = ret.rolling(window=20).apply(
-            lambda x: (
-                pd.Series(x).autocorr(lag=1) * np.nanvar(x)
-                if np.nanvar(x) > 0
-                else np.nan
-            ),
-            raw=False,
-        )
-        result = 2 * np.sqrt((-autocov).clip(lower=0))
+        autocov = ret.rolling(window=20, min_periods=10).cov(ret.shift(1))
+        result = 2.0 * np.sqrt((-autocov).clip(lower=0.0))
         return _trim_result(result, count)
+
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ) -> pd.DataFrame:
+        from analysis_v2.data.context import DataSourceContext
+
+        ds = self.data_source or DataSourceContext.get_data_source()
+        close = None
+        if ds is not None and hasattr(ds, "get_market_panels"):
+            try:
+                mp = ds.get_market_panels(start=start_date, end=end_date, columns=["close"])
+                if isinstance(mp, dict) and mp.get("close") is not None and not mp["close"].empty:
+                    close = mp["close"]
+            except Exception:
+                close = None
+        if close is not None and not close.empty:
+            avail = [s for s in symbols if s in close.columns]
+            if avail:
+                ret = close[avail].astype(float).pct_change(fill_method=None)
+                autocov = ret.rolling(window=20, min_periods=10).cov(ret.shift(1))
+                out = 2.0 * np.sqrt((-autocov).clip(lower=0.0))
+                if start_date:
+                    out = out.loc[out.index >= pd.Timestamp(start_date)]
+                if end_date:
+                    out = out.loc[out.index <= pd.Timestamp(end_date)]
+                return out
+        return super().compute_batch(
+            symbols, end_date=end_date, serial=serial, start_date=start_date, _ctx=_ctx, **kwargs
+        )
 
 
 @FactorRegistry.register(

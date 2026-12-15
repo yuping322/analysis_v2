@@ -26,27 +26,30 @@ def _calc_reference_price(
     turnover: np.ndarray,
     window: int = 100,
 ) -> np.ndarray:
+    """Vectorized turnover-weighted reference price (PIT-exact)."""
     n = len(close)
-    rp = np.full(n, np.nan)
-    for t in range(window - 1, n):
-        sl = slice(t - window + 1, t + 1)
-        tr_w = turnover[sl]
-        avg_w = avg_price[sl]
-        cum = 1.0
-        weights = np.empty(len(tr_w))
-        for i in range(len(tr_w) - 1, -1, -1):
-            weights[i] = tr_w[i] * cum
-            cum *= 1.0 - tr_w[i]
-        w_sum = weights.sum()
-        if w_sum <= 0 or not np.isfinite(w_sum):
-            continue
-        w_norm = weights / w_sum
-        mask = np.isfinite(avg_w)
-        if not mask.any():
-            continue
-        cost = np.nansum(avg_w * w_norm)
-        if cost > 0 and np.isfinite(cost):
-            rp[t] = cost
+    rp = np.full(n, np.nan, dtype=float)
+    if n < window:
+        return rp
+    tr = np.where(np.isfinite(turnover), turnover.astype(float), 0.0)
+    # Normalize percentage turnover (e.g. 2.5 -> 0.025) if values > 1
+    if np.nanpercentile(tr[tr > 0], 95) > 1.0 if np.any(tr > 0) else False:
+        tr = tr / 100.0
+    tr = np.clip(tr, 0.0, 1.0)
+    tr_win = np.lib.stride_tricks.sliding_window_view(tr, window)
+    avg_win = np.lib.stride_tricks.sliding_window_view(avg_price.astype(float), window)
+    # Reverse cumprod of (1 - tr) shifted by 1
+    one_minus = 1.0 - tr_win
+    rev_prod = np.ones_like(tr_win)
+    rev_prod[:, :-1] = np.cumprod(one_minus[:, :0:-1], axis=1)[:, ::-1]
+    weights = tr_win * rev_prod
+    valid = np.isfinite(avg_win)
+    w_valid = np.where(valid, weights, 0.0)
+    w_sum = w_valid.sum(axis=1)
+    num = np.where(valid, avg_win * w_valid, 0.0).sum(axis=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cost = np.where((w_sum > 0) & np.isfinite(w_sum), num / w_sum, np.nan)
+    rp[window - 1 :] = np.where((cost > 0) & np.isfinite(cost), cost, np.nan)
     return rp
 
 
@@ -133,29 +136,7 @@ class CapitalGainOverhangFactor(FactorBase):
         close_arr = close.values.astype(float)
         out = np.full(n, np.nan)
 
-        for end in range(window - 1, n):
-            start = end - window + 1
-            tr_sl = tr_arr[start : end + 1] / 100.0
-            tr_sl = np.where(np.isnan(tr_sl), 0.0, tr_sl)
-            avg_sl = avg_price[start : end + 1]
-
-            # weights[i] = tr[i] * prod(1 - tr[i+1...t])
-            # 从右到左累乘
-            weights = np.empty(window)
-            running = 1.0
-            for i in range(window - 1, -1, -1):
-                weights[i] = tr_sl[i] * running
-                running *= 1.0 - tr_sl[i]
-
-            w_sum = weights.sum()
-            if w_sum <= 0 or np.isnan(avg_sl).all():
-                continue
-            # 只取非 NaN 的 avg 值加权
-            mask = ~np.isnan(avg_sl)
-            cost = np.sum(avg_sl[mask] * weights[mask]) / np.sum(weights[mask])
-            if cost <= 0 or np.isnan(cost):
-                continue
-            out[end] = close_arr[end] / cost - 1.0
+        out = _cgo_core(close_arr, avg_price, tr_arr, window=window)
 
         return pd.Series(out, index=close.index, name=close.name or "cgo")
 
@@ -167,14 +148,14 @@ class CapitalGainOverhangFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        required = {"close", "amount", "volume", "turnover_rate"}
-        if not required.issubset(df.columns):
+        tr_col = next((c for c in ("turnover_rate", "turnover", "turn") if c in df.columns), None)
+        if not {"close", "amount", "volume"}.issubset(df.columns) or tr_col is None:
             return pd.Series(dtype=float)
         s = self._compute_for_series(
             df["close"].astype(float),
             df["amount"].astype(float),
             df["volume"].astype(float),
-            df["turnover_rate"].astype(float),
+            df[tr_col].astype(float),
         )
         if count is not None and len(s) > count:
             s = s.iloc[-count:]
@@ -385,8 +366,8 @@ class CGOComputeBatchFactor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        required = {"close", "amount", "volume", "turnover_rate"}
-        if not required.issubset(df.columns):
+        tr_col = next((c for c in ("turnover_rate", "turnover", "turn") if c in df.columns), None)
+        if not {"close", "amount", "volume"}.issubset(df.columns) or tr_col is None:
             return pd.Series(dtype=float)
         s = self._cgo_for_series(
             df["close"].astype(float),
@@ -457,8 +438,8 @@ class CGO120Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        required = {"close", "amount", "volume", "turnover_rate"}
-        if not required.issubset(df.columns):
+        tr_col = next((c for c in ("turnover_rate", "turnover", "turn") if c in df.columns), None)
+        if not {"close", "amount", "volume"}.issubset(df.columns) or tr_col is None:
             return pd.Series(dtype=float)
 
         avg_price = np.where(
@@ -469,7 +450,7 @@ class CGO120Factor(FactorBase):
         out = _cgo_core(
             df["close"].to_numpy().astype(float),
             avg_price,
-            df["turnover_rate"].to_numpy().astype(float),
+            df[tr_col].to_numpy().astype(float),
             window=120,
         )
         s = pd.Series(out, index=df.index, name=df.index.name or "cgo_120")
@@ -504,8 +485,8 @@ class CGO250Factor(FactorBase):
         )
         if df.empty:
             return pd.Series(dtype=float)
-        required = {"close", "amount", "volume", "turnover_rate"}
-        if not required.issubset(df.columns):
+        tr_col = next((c for c in ("turnover_rate", "turnover", "turn") if c in df.columns), None)
+        if not {"close", "amount", "volume"}.issubset(df.columns) or tr_col is None:
             return pd.Series(dtype=float)
 
         avg_price = np.where(
@@ -516,7 +497,7 @@ class CGO250Factor(FactorBase):
         out = _cgo_core(
             df["close"].to_numpy().astype(float),
             avg_price,
-            df["turnover_rate"].to_numpy().astype(float),
+            df[tr_col].to_numpy().astype(float),
             window=250,
         )
         s = pd.Series(out, index=df.index, name=df.index.name or "cgo_250")

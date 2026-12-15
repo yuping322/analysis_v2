@@ -41,11 +41,56 @@ def _aligned_returns(
     )
     if index_df.empty or "close" not in index_df.columns:
         return None
+    if not isinstance(index_df.index, pd.DatetimeIndex):
+        if "date" in index_df.columns:
+            index_df = index_df.set_index("date")
+        index_df.index = pd.to_datetime(index_df.index)
+    if not isinstance(stock_ret.index, pd.DatetimeIndex):
+        stock_ret.index = pd.to_datetime(stock_ret.index)
     market_ret = index_df["close"].astype(float).pct_change(fill_method=None)
     common = stock_ret.index.intersection(market_ret.index)
     if len(common) == 0:
         return None
     return stock_ret.loc[common], market_ret.loc[common]
+
+
+
+def _aligned_return_panel(
+    factor: FactorBase,
+    symbols: list[str],
+    start_date: str | None,
+    end_date: str | None,
+    index_code: str = _BENCHMARK,
+) -> tuple[pd.DataFrame, pd.Series] | None:
+    """加载全股票池与市场指数的对齐日收益率矩阵（用于面板级向量化加速）。"""
+    from analysis_v2.data.context import DataSourceContext
+
+    ds = factor.data_source or DataSourceContext.get_data_source()
+    if ds is None or not hasattr(ds, "get_market_panels"):
+        return None
+    try:
+        mp = ds.get_market_panels(start=None, end=end_date, columns=["close"])
+        close = mp.get("close") if isinstance(mp, dict) else None
+    except Exception:
+        close = None
+    if close is None or close.empty:
+        return None
+    avail = [s for s in symbols if s in close.columns]
+    if not avail:
+        return None
+    idx_df = ds.get_index_daily(index_code, end_date=end_date, count=2000)
+    if idx_df is None or idx_df.empty or "close" not in idx_df.columns:
+        return None
+    if not isinstance(idx_df.index, pd.DatetimeIndex):
+        if "date" in idx_df.columns:
+            idx_df = idx_df.set_index("date")
+        idx_df.index = pd.to_datetime(idx_df.index)
+    r_mat = close[avail].astype(float).pct_change(fill_method=None)
+    r_mkt = idx_df["close"].astype(float).pct_change(fill_method=None)
+    common = r_mat.index.intersection(r_mkt.index)
+    if len(common) < 60:
+        return None
+    return r_mat.loc[common], r_mkt.loc[common]
 
 
 @FactorRegistry.register(
@@ -148,6 +193,55 @@ class DownsideBeta252Factor(FactorBase):
         )
         return _trim_result(result, count)
 
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ) -> pd.DataFrame:
+        panel_data = _aligned_return_panel(self, symbols, start_date, end_date)
+        if panel_data is None:
+            return super().compute_batch(
+                symbols, end_date=end_date, serial=serial, start_date=start_date, _ctx=_ctx, **kwargs
+            )
+        r_mat, r_mkt = panel_data
+        R = r_mat.to_numpy(dtype=float)
+        M = r_mkt.to_numpy(dtype=float)
+        T, N = R.shape
+        w = 252
+        out = np.full((T, N), np.nan, dtype=float)
+        start_idx = max(w - 1, 0)
+        if start_date:
+            s_ts = pd.Timestamp(start_date)
+            pos_s = int(r_mat.index.searchsorted(s_ts))
+            start_idx = max(w - 1, pos_s)
+        for t in range(start_idx, T):
+            rw = R[t - w + 1 : t + 1]
+            mw = M[t - w + 1 : t + 1]
+            m_mean = np.nanmean(mw)
+            if not np.isfinite(m_mean):
+                continue
+            dmask = np.isfinite(mw) & (mw < m_mean)
+            if dmask.sum() < 10:
+                continue
+            md = mw[dmask]
+            rd = rw[dmask]
+            var_m = np.var(md)
+            if var_m <= 1e-18 or not np.isfinite(var_m):
+                continue
+            valid = np.isfinite(rd)
+            cnt = valid.sum(axis=0)
+            rd_mean = np.divide(np.where(valid, rd, 0.0).sum(axis=0), np.maximum(cnt, 1))
+            md_c = md - np.mean(md)
+            cov = np.divide(
+                np.where(valid, (rd - rd_mean) * md_c[:, None], 0.0).sum(axis=0),
+                np.maximum(cnt, 1),
+            )
+            out[t] = np.where(cnt >= 10, cov / var_m, np.nan)
+        df = pd.DataFrame(out, index=r_mat.index, columns=r_mat.columns)
+        if start_date:
+            df = df.loc[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df.loc[df.index <= pd.Timestamp(end_date)]
+        return df
+
 
 @FactorRegistry.register(
     "idiosyncratic_skewness_60",
@@ -205,3 +299,56 @@ class IdiosyncraticSkewness60Factor(FactorBase):
             lambda w: _idio_skew(w.astype(int)), raw=True
         )
         return _trim_result(result, count)
+
+    def compute_batch(
+        self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
+    ) -> pd.DataFrame:
+        panel_data = _aligned_return_panel(self, symbols, start_date, end_date)
+        if panel_data is None:
+            return super().compute_batch(
+                symbols, end_date=end_date, serial=serial, start_date=start_date, _ctx=_ctx, **kwargs
+            )
+        r_mat, r_mkt = panel_data
+        R = r_mat.to_numpy(dtype=float)
+        M = r_mkt.to_numpy(dtype=float)
+        T, N = R.shape
+        w = 60
+        out = np.full((T, N), np.nan, dtype=float)
+        start_idx = max(w - 1, 0)
+        if start_date:
+            s_ts = pd.Timestamp(start_date)
+            pos_s = int(r_mat.index.searchsorted(s_ts))
+            start_idx = max(w - 1, pos_s)
+        for t in range(start_idx, T):
+            rw = R[t - w + 1 : t + 1]
+            mw = M[t - w + 1 : t + 1]
+            m_ok = np.isfinite(mw)
+            if m_ok.sum() < w // 2:
+                continue
+            valid = np.isfinite(rw) & m_ok[:, None]
+            cnt = valid.sum(axis=0)
+            m_mat = np.where(valid, mw[:, None], 0.0)
+            r_clean = np.where(valid, rw, 0.0)
+            cnt_s = np.maximum(cnt, 1)
+            m_mean = m_mat.sum(axis=0) / cnt_s
+            r_mean = r_clean.sum(axis=0) / cnt_s
+            mc = np.where(valid, mw[:, None] - m_mean, 0.0)
+            rc = np.where(valid, rw - r_mean, 0.0)
+            var_m = (mc * mc).sum(axis=0) / cnt_s
+            cov = (rc * mc).sum(axis=0) / cnt_s
+            with np.errstate(divide="ignore", invalid="ignore"):
+                beta = np.where(var_m > 1e-18, cov / var_m, np.nan)
+                resid = np.where(valid, rc - beta * mc, 0.0)
+                sd = np.sqrt((resid * resid).sum(axis=0) / cnt_s)
+                skew = np.where(
+                    (cnt >= w // 2) & (sd > 1e-12) & np.isfinite(beta),
+                    ((resid / np.where(sd > 1e-12, sd, 1.0)) ** 3).sum(axis=0) / cnt_s,
+                    np.nan,
+                )
+            out[t] = skew
+        df = pd.DataFrame(out, index=r_mat.index, columns=r_mat.columns)
+        if start_date:
+            df = df.loc[df.index >= pd.Timestamp(start_date)]
+        if end_date:
+            df = df.loc[df.index <= pd.Timestamp(end_date)]
+        return df

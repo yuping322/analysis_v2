@@ -27,11 +27,21 @@ def _calc_scc(returns: np.ndarray) -> np.ndarray:
     returns: (window, n_stocks) array
     returns: (n_stocks,) array
     """
-    corr = np.corrcoef(returns, rowvar=False)
-    n = corr.shape[0]
-    sum_corr = np.nansum(corr, axis=1) - np.diag(corr)
-    p_bar = sum_corr / (n - 1)
-    return 1.0 / (2.0 * (1.0 - p_bar))
+    arr = np.nan_to_num(returns, nan=0.0, posinf=0.0, neginf=0.0)
+    std = arr.std(axis=0)
+    valid = std > 1e-12
+    n = arr.shape[1]
+    out = np.full(n, np.nan, dtype=float)
+    if valid.sum() < 2:
+        return out
+    sub = arr[:, valid]
+    corr = np.corrcoef(sub, rowvar=False)
+    m = corr.shape[0]
+    sum_corr = np.nansum(corr, axis=1) - np.nan_to_num(np.diag(corr), nan=1.0)
+    p_bar = sum_corr / max(m - 1, 1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out[valid] = 1.0 / (2.0 * np.maximum(1.0 - p_bar, 1e-6))
+    return out
 
 
 def _calc_tcc(returns: np.ndarray) -> np.ndarray:
@@ -64,11 +74,23 @@ class NetworkCentralityBase(FactorBase):
     def _get_returns(
         self, symbols: list[str], end_date: str | None, start_date: str | None
     ) -> pd.DataFrame | None:
-        from analysis_v2.core import FactorCache
+        from analysis_v2.data.context import DataSourceContext
 
-        cache = FactorCache()
-        ohlcv = cache.load_market_panel(start_date, end_date)
-        close = ohlcv.get("close")
+        close = None
+        ds = DataSourceContext.get_data_source()
+        if ds is not None and hasattr(ds, "get_market_panels"):
+            try:
+                mp = ds.get_market_panels(start=start_date, end=end_date, columns=["close"])
+                if isinstance(mp, dict) and mp.get("close") is not None and not mp["close"].empty:
+                    close = mp["close"]
+            except Exception:
+                close = None
+        if close is None or close.empty:
+            from analysis_v2.core import FactorCache
+
+            cache = FactorCache()
+            ohlcv = cache.load_market_panel(start_date, end_date)
+            close = ohlcv.get("close")
         if close is None or close.empty:
             return None
         symbols_present = [s for s in symbols if s in close.columns]
