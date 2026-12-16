@@ -68,6 +68,14 @@ from .capacity_analysis import (
 
 # ── 统一门面 ────────────────────────────────────────────────
 from .facade import FactorEval
+from .factor_evaluation_bridge import (
+    align_wide_panels,
+    evaluate_factor_batch,
+    evaluate_factor_panel,
+    is_factor_evaluation_available,
+    run_canonical_portfolios,
+    shadow_compare_with_legacy,
+)
 
 # ── 因子质量 ─────────────────────────────────────────────────
 from .factor_quality import (

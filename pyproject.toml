@@ -84,6 +84,9 @@ dl = ["torch>=2.0"]
 # --- Backtesting ---
 backtesting = ["vectorbt>=0.25.0"]
 
+# --- Factor evaluation (opt-in M5 bridge) ---
+factor-eval = ["factor-evaluation>=1.0.0"]
+
 # --- Visualization ---
 # plotly 上限与主依赖（第 28 行）保持一致，理由同处。
 viz = ["matplotlib>=3.6.0", "plotly>=6.7.0,<7.0.0"]

@@ -514,6 +514,11 @@ def evaluate_factors(
     top_n: int = 20,
     min_dates: int = 10,
     skip_deep: bool = True,
+    use_factor_evaluation: bool = False,
+    entry_shift: int = 0,
+    horizon: int = 1,
+    groups: int = 5,
+    min_observations: int = 30,
 ) -> dict[str, Any]:
     """Full factor evaluation: IC, group returns, correlation, deep analysis.
 
@@ -565,6 +570,22 @@ def evaluate_factors(
             {k: v for k, v in factor_panels.items() if k in top_factors}
         )
         result["correlation"] = corr
+
+    # Phase 4 (opt-in M5 bridge): canonical factor-evaluation summary
+    if use_factor_evaluation and close_panel is not None:
+        from analysis_v2.evaluation.statistics.factor_evaluation_bridge import (
+            evaluate_factor_batch,
+        )
+
+        result["factor_evaluation"] = evaluate_factor_batch(
+            factor_panels,
+            close_panel=close_panel,
+            entry_shift=entry_shift,
+            horizon=horizon,
+            min_observations=min_observations,
+            min_dates=min_dates,
+            groups=groups,
+        )
 
     return result
 
