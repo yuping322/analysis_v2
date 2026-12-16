@@ -256,6 +256,8 @@ def quick_eval(
     start: str = "2026-06-01",
     end: str = "2026-07-01",
     min_dates: int = 10,
+    *,
+    shadow_compare: bool = False,
 ) -> pd.DataFrame:
     """Quick factor IC evaluation — returns IC summary DataFrame.
 
@@ -328,7 +330,9 @@ def quick_eval(
         if min_dates < 1:
             return pd.DataFrame()
 
-    return compute_enhanced_metrics(raw_panels, close_panel, min_dates=min_dates)
+    return compute_enhanced_metrics(
+        raw_panels, close_panel, min_dates=min_dates, shadow_compare=shadow_compare
+    )
 
 
 def factor_availability(
@@ -519,6 +523,8 @@ def evaluate_factors(
     horizon: int = 1,
     groups: int = 5,
     min_observations: int = 30,
+    *,
+    shadow_compare: bool = False,
 ) -> dict[str, Any]:
     """Full factor evaluation: IC, group returns, correlation, deep analysis.
 
@@ -544,12 +550,17 @@ def evaluate_factors(
     # Phase 1: Enhanced metrics (IC, decay, group returns)
     em = (
         compute_enhanced_metrics(
-            factor_panels, close_panel=close_panel, min_dates=min_dates
+            factor_panels,
+            close_panel=close_panel,
+            min_dates=min_dates,
+            shadow_compare=shadow_compare,
         )
         if close_panel is not None
         else pd.DataFrame()
     )
     result["enhanced_metrics"] = em
+    if shadow_compare and "factor_evaluation_shadow" in em.attrs:
+        result["factor_evaluation_shadow"] = em.attrs["factor_evaluation_shadow"]
 
     # Phase 2: Long-short returns (compute returns from close prices)
     if close_panel is not None:
@@ -558,6 +569,14 @@ def evaluate_factors(
         )
         fr = _compute_factor_returns(factor_panels, _returns_panel)
         result["factor_returns"] = fr
+        if shadow_compare:
+            from analysis_v2.evaluation._factor_eval_bridge import (
+                shadow_compare_factor_returns,
+            )
+
+            result["factor_returns_shadow"] = shadow_compare_factor_returns(
+                factor_panels, close_panel, fr, min_dates=min_dates
+            )
 
     # Phase 3: Factor correlation (top N)
     top_factors = list(factor_panels.keys())[:top_n]

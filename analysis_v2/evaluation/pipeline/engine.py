@@ -249,6 +249,8 @@ class EvaluationEngine:
         self,
         factor_names: list[str] | None = None,
         close_panel: pd.DataFrame | None = None,
+        *,
+        shadow_compare: bool = False,
     ) -> pd.DataFrame:
         """
         执行完整评估流程。
@@ -313,6 +315,27 @@ class EvaluationEngine:
         if "total_score" in df.columns:
             df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
 
+        if shadow_compare and not df.empty:
+            from analysis_v2.evaluation._factor_eval_bridge import (
+                shadow_batch_bhy,
+                shadow_compare_enhanced_metrics,
+            )
+
+            shadow_df = shadow_compare_enhanced_metrics(
+                factor_panels,
+                close_panel,
+                df,
+                min_dates=int(self.config.quality_gate.ic.min_periods),
+                min_stocks=int(self.config.quality_gate.ic.min_stocks),
+            )
+            df.attrs["factor_evaluation_shadow"] = shadow_df
+            nw_pvals = {
+                str(r["factor"]): float(r["nw_p_v1"])
+                for _, r in shadow_df.iterrows()
+                if pd.notna(r.get("nw_p_v1"))
+            }
+            df.attrs["factor_evaluation_batch_bhy"] = shadow_batch_bhy(nw_pvals)
+
         load_time = time.time() - t_start
         logger.info(
             "Evaluation complete: %d/%d factors evaluated in %.0fs",
@@ -325,6 +348,8 @@ class EvaluationEngine:
     def run_quick(
         self,
         factor_names: list[str] | None = None,
+        *,
+        shadow_compare: bool = False,
     ) -> pd.DataFrame:
         """
         快速评估模式：只计算 IC + 分组收益（不做过拟合、不生成评分）。
@@ -394,6 +419,26 @@ class EvaluationEngine:
             return df
         if "ann_spread" in df.columns:
             df = df.sort_values("ann_spread", ascending=False).reset_index(drop=True)
+        if shadow_compare and not df.empty:
+            from analysis_v2.evaluation._factor_eval_bridge import (
+                shadow_batch_bhy,
+                shadow_compare_enhanced_metrics,
+            )
+
+            shadow_df = shadow_compare_enhanced_metrics(
+                factor_panels,
+                close_panel,
+                df,
+                min_dates=int(self.config.quality_gate.ic.min_periods),
+                min_stocks=int(self.config.quality_gate.ic.min_stocks),
+            )
+            df.attrs["factor_evaluation_shadow"] = shadow_df
+            nw_pvals = {
+                str(r["factor"]): float(r["nw_p_v1"])
+                for _, r in shadow_df.iterrows()
+                if pd.notna(r.get("nw_p_v1"))
+            }
+            df.attrs["factor_evaluation_batch_bhy"] = shadow_batch_bhy(nw_pvals)
         return df
 
     def run_chunked(

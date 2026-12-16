@@ -21,6 +21,8 @@ def compute_enhanced_metrics(
     min_dates: int = 10,
     min_stocks: int = 10,
     quantiles: int = 5,
+    *,
+    shadow_compare: bool = False,
 ) -> pd.DataFrame:
     """Compute enhanced evaluation metrics for all factors.
 
@@ -66,6 +68,26 @@ def compute_enhanced_metrics(
     df = pd.DataFrame(results)
     if "total_score" in df.columns:
         df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
+
+    if shadow_compare and not df.empty:
+        from analysis_v2.evaluation._factor_eval_bridge import (
+            shadow_compare_enhanced_metrics,
+        )
+
+        shadow_df = shadow_compare_enhanced_metrics(
+            factor_panels,
+            close_panel,
+            df,
+            min_dates=min_dates,
+            min_stocks=min_stocks,
+            quantiles=quantiles,
+        )
+        df.attrs["factor_evaluation_shadow"] = shadow_df
+        logger.debug(
+            "factor-evaluation M5 shadow comparison completed for %d factors",
+            len(shadow_df),
+        )
+
     return df
 
 

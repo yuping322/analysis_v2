@@ -1,0 +1,76 @@
+# Draft evaluation protocol v2 for factor-evaluation >= 1.0.0 cutover.
+# Kept separate from frozen v1.yaml per factor-evaluation/docs/migration.md §4.3
+# ("保留原正式路径，另行验证新协议并标明生效版本。不要覆盖历史文件").
+protocol_version: "2.0-draft"
+status: "shadow_validation"
+engine:
+  package: "factor-evaluation>=1.0.0"
+  method_version: "1.0"
+  quant_core_min_version: "1.0.0"
+
+semantics:
+  ic_ir_metric: "true_ir"          # mean(IC) / std(IC), without sqrt(N) scaling
+  nw_denominator: "n"              # quant_core.evaluation.newey_west_tstat (1/n)
+  group_tie_rule: "same_value_same_group"
+  incomplete_group_policy: "nan"   # do not skip missing labels inside a group
+  entry_shift: 1                   # decision at t close -> enter at t+1
+
+benchmark:
+  excess_return: post_fee_return - benchmark_return
+  index: H00906
+  prohibitions:
+  - equal_weight_component
+  - custom_benchmark
+
+certificate:
+  levels:
+    FAIL: 未通过
+    PASS: 全部 gate 通过
+    WEAK: IC 显著但单年贡献＞50% 或 DSR 边缘
+  show_baseline: true
+  ledger_writer: "legacy_only_during_shadow"
+
+cost:
+  buy_cost_bps: 2.5
+  sell_cost_bps: 7.5
+  commission: 0.00025
+  stamp_tax: 0.0005
+  stress_multiplier: 2.0
+  long_only: true
+
+pool:
+  filters:
+    exclude_limit: true
+    exclude_st: true
+    exclude_suspension: true
+    min_trading_days: 120
+  name: ZZ800
+  pit_history: true
+  source: index_components
+
+statistical_tests:
+  capacity:
+    enabled: true
+  fdr:
+    max_q: 0.05
+    method: BHY                    # Must remain BHY (Benjamini-Yekutieli), never silently BH
+    apply_after_batch: true
+  long_only: true
+  neutralized_ic:
+    method: "same_cross_section_ols"
+    factors:
+    - log_market_cap
+    - sw_industry_l1
+    min_ic: 0.015
+    min_nw_t: 2.0
+  overfitting:
+    dsr_n_source: ledger
+    dsr_threshold: 0.0
+  rank_ic:
+    method: spearman
+    min_abs_nw_t: 3.0
+    newey_west_lags: "horizon_minus_1"
+
+cutover_gate:
+  require_unknown_diff_count: 0
+  rollback: "Switch callers back to shadow_compare=False and pin pre-cutover lockfile; no ledger migration required."

@@ -242,3 +242,49 @@ def compute_alpha_realization(
         "ic_mean": comp.ic_mean,
         "ic_ir": comp.ic_ir,
     }
+
+
+def compare_predictive_vs_portfolio(
+    factor_name: str,
+    eval_result: object,
+    portfolio_summary: pd.DataFrame,
+    *,
+    long_group: int | None = None,
+) -> dict[str, object]:
+    """Side-by-side predictive power vs realized portfolio return (factor-evaluation v1.0).
+
+    Follows ``factor-evaluation/docs/migration.md`` §4.1: displays predictive IC/spread
+    metrics alongside realized portfolio CAGR/Sharpe/drawdown/cost drag without
+    extrapolating expected return from ``IC * sqrt(252)``.
+    """
+    summary = eval_result.summary  # type: ignore[attr-defined]
+    params = eval_result.parameters  # type: ignore[attr-defined]
+    target_g = long_group if long_group is not None else int(params.groups)
+    row = portfolio_summary.loc[target_g]
+
+    return {
+        "factor_name": factor_name,
+        "long_group": target_g,
+        "predictive": {
+            "ic_mean": float(summary.ic_mean),
+            "ic_std": float(summary.ic_std),
+            "true_ir": float(summary.ic_ir),
+            "nw_t": float(summary.nw_t),
+            "nw_p": float(summary.nw_p),
+            "spread_mean": float(summary.spread_mean),
+            "ic_reason": summary.ic_reason,
+            "spread_reason": summary.spread_reason,
+        },
+        "portfolio": {
+            "total_return": float(row["total_return"]),
+            "cagr": float(row["cagr"]),
+            "sharpe": float(row["sharpe"]),
+            "max_drawdown": float(row["max_drawdown"]),
+            "traded_ratio_sum": float(row["traded_ratio_sum"]),
+            "fee_sum": float(row["fee_sum"]),
+            "cost_drag": float(row["cost_drag"]),
+            "relative_total_return": float(row["relative_total_return"]),
+            "information_ratio": float(row["information_ratio"]),
+            "path_reason": row["path_reason"],
+        },
+    }

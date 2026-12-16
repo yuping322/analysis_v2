@@ -146,6 +146,8 @@ class UnifiedEvaluator:
         self._evaluator: Any = None
         self._scorer: Any = None
         self._backtest_runner: Any = None
+        self.last_shadow_report: dict[str, Any] | None = None
+        self.last_batch_shadow: dict[str, Any] | None = None
 
     # ── 内部懒加载 ──────────────────────────────────────────────
 
@@ -173,6 +175,7 @@ class UnifiedEvaluator:
         *,
         benchmark: pd.Series | None = None,
         record: bool = False,
+        shadow_compare: bool = False,
     ) -> FactorCertificate:
         """单因子完整评估。
 
@@ -313,6 +316,35 @@ class UnifiedEvaluator:
             logger.info("Step 6: Generating report...")
             self._generate_report(cert, spec)
 
+            # ── M5 Read-Only Shadow Compare (never writes ledger or mutates cert) ──
+            if shadow_compare and returns_panel:
+                try:
+                    from analysis_v2.evaluation._factor_eval_bridge import (
+                        shadow_compare_quality_gate,
+                    )
+
+                    primary_h = int(self.config.periods[0])
+                    primary_ret = returns_panel.get(primary_h)
+                    if primary_ret is not None and not primary_ret.empty:
+                        qg_cfg = self.config.quality_gate.to_quality_gate_dict()
+                        self.last_shadow_report = shadow_compare_quality_gate(
+                            factor_panel,
+                            primary_ret,
+                            cert.quality_gate_result,
+                            factor_name=spec.name,
+                            min_observations=int(qg_cfg.get("min_stocks", 30)),
+                            min_dates=int(qg_cfg.get("min_periods", 10)),
+                            groups=int(qg_cfg.get("groups", 5)),
+                            horizon=primary_h,
+                        )
+                except Exception as _shadow_exc:
+                    logger.debug(
+                        "M5 shadow_compare skipped for '%s': %s", spec.name, _shadow_exc
+                    )
+                    self.last_shadow_report = None
+            elif not shadow_compare:
+                self.last_shadow_report = None
+
         except Exception as e:
             logger.exception("Evaluation of '%s' failed", spec.name)
             cert.status = "FAIL"
@@ -348,6 +380,7 @@ class UnifiedEvaluator:
         close_data: pd.DataFrame | None = None,
         *,
         record: bool = False,
+        shadow_compare: bool = False,
     ) -> list[FactorCertificate]:
         """批量评估多个因子，随后跑批级 Gate（目前是 fdr）。
 
@@ -385,6 +418,53 @@ class UnifiedEvaluator:
                     )
 
         self._apply_batch_gates(results)
+        if shadow_compare:
+            from analysis_v2.evaluation._factor_eval_bridge import (
+                shadow_batch_bhy,
+                shadow_compare_quality_gate,
+            )
+
+            batch_reports: dict[str, dict[str, Any]] = {}
+            nw_pvalues: dict[str, float] = {}
+            primary_h = int(self.config.periods[0])
+            qg_cfg = self.config.quality_gate.to_quality_gate_dict()
+            for cert in results:
+                try:
+                    fp = cert.spec.resolve()
+                    cd = (
+                        close_data
+                        if close_data is not None
+                        else self._load_close(cert.spec.universe)
+                    )
+                    if cd is None or cd.empty:
+                        continue
+                    rp = build_returns_panel(cd, periods=[primary_h]).get(primary_h)
+                    if rp is None or rp.empty:
+                        continue
+                    rep = shadow_compare_quality_gate(
+                        fp,
+                        rp,
+                        cert.quality_gate_result,
+                        factor_name=cert.factor_name,
+                        min_observations=int(qg_cfg.get("min_stocks", 30)),
+                        min_dates=int(qg_cfg.get("min_periods", 10)),
+                        groups=int(qg_cfg.get("groups", 5)),
+                        horizon=primary_h,
+                    )
+                    batch_reports[cert.factor_name] = rep
+                    p_val = rep["v1_summary"].get("ic_nw_p_value")
+                    if p_val is not None and pd.notna(p_val):
+                        nw_pvalues[cert.factor_name] = float(p_val)
+                except Exception as exc:
+                    logger.debug(
+                        "M5 batch shadow failed for '%s': %s", cert.factor_name, exc
+                    )
+            self.last_batch_shadow = {
+                "reports": batch_reports,
+                "batch_bhy": shadow_batch_bhy(nw_pvalues),
+            }
+        else:
+            self.last_batch_shadow = None
         return results
 
     def _apply_batch_gates(self, certs: list[FactorCertificate]) -> None:

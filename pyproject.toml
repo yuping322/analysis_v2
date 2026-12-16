@@ -53,6 +53,9 @@ analysis-v2 = "analysis_v2.cli:main"
 [project.entry-points."analysis_v2.factors"]
 
 [project.optional-dependencies]
+# --- Factor evaluation v1.0 (M5 shadow bridge, optional until distributed) ---
+factor-eval = ["factor-evaluation>=1.0.0"]
+
 # --- Data adapters ---
 akshare = ["akshare>=1.18.60"]
 tushare = ["tushare>=1.4.29"]

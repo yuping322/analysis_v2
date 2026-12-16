@@ -182,12 +182,15 @@ class QualityAnalyzer:
             defaults = QualityGateConfig().to_quality_gate_dict()
             defaults.update(config or {})
             self.config = defaults
+        self.last_shadow_report: dict[str, Any] | None = None
 
     def validate_factor(
         self,
         factor_panel: pd.DataFrame,
         returns_panel: dict[int, pd.DataFrame] | pd.DataFrame,
         factor_name: str = "factor",
+        *,
+        shadow_compare: bool = False,
     ) -> QualityGateResult:
         """
         验证因子质量 (支持多周期)
@@ -229,7 +232,7 @@ class QualityAnalyzer:
             recommendations,
         )
 
-        return QualityGateResult(
+        result = QualityGateResult(
             status=status,
             ic_analysis=ic_result,
             group_analysis=group_result,
@@ -238,6 +241,24 @@ class QualityAnalyzer:
             warnings=warnings,
             recommendations=recommendations,
         )
+        if shadow_compare:
+            from analysis_v2.evaluation._factor_eval_bridge import (
+                shadow_compare_quality_gate,
+            )
+
+            self.last_shadow_report = shadow_compare_quality_gate(
+                factor_panel,
+                primary_returns,
+                result,
+                factor_name=factor_name,
+                min_observations=int(self.config.get("min_stocks", 30)),
+                min_dates=int(self.config.get("min_periods", 10)),
+                groups=int(self.config.get("groups", 5)),
+                horizon=int(periods[0]),
+            )
+        else:
+            self.last_shadow_report = None
+        return result
 
     def _analyze_ic(
         self,
