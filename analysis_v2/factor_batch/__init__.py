@@ -2,6 +2,7 @@
 
 从行情数据到因子值的一份可维护实现。
 表达式求值已收敛至 factors/expression/ (P2 架构清理)。
+纯化因子通过 ``factor_compute_bridge`` 薄桥接层路由至独立包 ``factor-compute``。
 """
 
 from __future__ import annotations
@@ -13,6 +14,15 @@ from analysis_v2.factors.batch_compute.raw_formatter import (
 )
 
 from .data import has_data, init_data_source
+from .factor_compute_bridge import (
+    BridgeStats,
+    build_panels_from_ohlcv,
+    compute_factors_with_fallback,
+    compute_long_frame_with_fallback,
+    compute_via_factor_compute,
+    is_factor_compute_available,
+    partition_factors_for_bridge,
+)
 
 # PanelStore removed (P2: zero external consumers)
 from .pipeline import run
@@ -25,10 +35,17 @@ from .types import BatchConfig, BatchResult
 __all__ = [
     "BatchConfig",
     "BatchResult",
+    "BridgeStats",
     "batch_format_raw_data",
+    "build_panels_from_ohlcv",
+    "compute_factors_with_fallback",
+    "compute_long_frame_with_fallback",
+    "compute_via_factor_compute",
     "format_raw_data",
     "get_factor_store",
     "has_data",
     "init_data_source",
+    "is_factor_compute_available",
+    "partition_factors_for_bridge",
     "run",
 ]

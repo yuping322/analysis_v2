@@ -55,6 +55,8 @@ class BatchConfig:
     skip_factors: set[str] | None = None  # 跳过指定的因子列表
     exclude_factors: list[str] | None = None  # 要排除的具体因子名列表
     force: bool = False  # 强制重算，即使缓存存在
+    use_factor_compute: bool = True  # 纯化因子路由至 factor-compute 引擎
+    rank_ema_span: int | None = None  # 可选严格因果横截面秩 EMA 平滑窗口
 
 
 @dataclass
