@@ -224,17 +224,22 @@ def test_report_output_dir_is_repo_root_not_package_dir():
     from pathlib import Path
 
     import analysis_v2
-    from analysis_v2.core.config import TEMP_VALIDATION_DIR
+    import qdata
     from analysis_v2.data_quality import compare, scoring_core, spot_check, validation
+    from qdata.core.config import TEMP_VALIDATION_DIR as QDATA_TEMP_VALIDATION_DIR
 
     # 注意不能用"路径里含 analysis_v2/data_cache"来判——仓库根目录本身就叫
     # analysis_v2，正确路径 /home/user/analysis_v2/data_cache 也会命中。
-    # 要判的是"落在 Python 包目录内部"，所以拿包的 __file__ 当基准。
+    # 要判的是"落在 Python 包目录内部"，所以拿两个包的 __file__ 当基准。
     pkg_dir = Path(analysis_v2.__file__).resolve().parent
+    qdata_pkg_dir = Path(qdata.__file__).resolve().parent
 
     for mod in (compare, spot_check, validation, scoring_core):
         got = Path(mod.DEFAULT_OUTPUT_DIR).resolve()
-        assert got == TEMP_VALIDATION_DIR.resolve(), f"{mod.__name__}: {got}"
+        assert got == QDATA_TEMP_VALIDATION_DIR.resolve(), f"{mod.__name__}: {got}"
         assert not got.is_relative_to(pkg_dir), (
-            f"{mod.__name__} 的报告目录落在包内部 ({got})，应该在仓库根的 data_cache/"
+            f"{mod.__name__} 的报告目录落在 analysis_v2 包内部 ({got})"
+        )
+        assert not got.is_relative_to(qdata_pkg_dir), (
+            f"{mod.__name__} 的报告目录落在 qdata 包内部 ({got})，应该在仓库根的 data_cache/"
         )
