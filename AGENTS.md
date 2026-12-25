@@ -1,3 +1,5 @@
+> **DEPRECATED / READ-ONLY REFERENCE（逐步退役）**：本仓库已进入逐步退役与只读冷库阶段，不再新增功能、因子或策略。新工作统一在主干栈进行：`quant-data-platform` (`qdata`)、`quant-core`、`factor-evaluation`、`factor-compute`、`strategy-builder`、`strategy-evaluation`、`alpha-governor`、`factor-portfolio-engine`、`short-alpha-admission`。
+
 # Analysis V2
 
 量化研究框架：因子计算、信号检测、回测、组合优化。
