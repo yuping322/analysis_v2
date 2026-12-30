@@ -28,7 +28,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 class TestD1AdxV2DualMA:
     """验证 _compute_gate_signal("D1_adx", ...) 现在用 V2 算法。"""
 
-    def test_d1_adx_returns_binary_series(self):
+    def test_d1_adx_returns_binary_series(self, etf_gate_market):
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
 
         sig = _compute_gate_signal("D1_adx", "2024-01-01", "2024-12-31")
@@ -78,7 +78,7 @@ class TestD1AdxV2DualMA:
 class TestAuxGateV2Upgrades:
     """D5/D7/D8 升级后阈值与逻辑。"""
 
-    def test_d5_large_small_strict_threshold(self):
+    def test_d5_large_small_strict_threshold(self, etf_gate_market):
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
 
         sig = _compute_gate_signal("D5_large_small", "2024-01-01", "2024-12-31")
@@ -86,7 +86,7 @@ class TestAuxGateV2Upgrades:
         valid = sig.dropna().unique()
         assert set(valid).issubset({0.0, 1.0})
 
-    def test_d7_pe_falling_logic(self):
+    def test_d7_pe_falling_logic(self, etf_gate_market):
         """V2: pct < 0.7 AND pct < pct.shift(60) — PE 下行才加仓。"""
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
 
@@ -95,7 +95,7 @@ class TestAuxGateV2Upgrades:
         valid = sig.dropna().unique()
         assert set(valid).issubset({0.0, 0.5, 1.0}), f"unexpected values: {valid}"
 
-    def test_d8_usd_strict_threshold(self):
+    def test_d8_usd_strict_threshold(self, etf_gate_market):
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
 
         sig = _compute_gate_signal("D8_usd", "2024-01-01", "2024-12-31")

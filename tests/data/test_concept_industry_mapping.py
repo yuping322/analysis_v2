@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pandas as pd
 import pytest
 
 from analysis_v2.data.concept_industry_mapping import (
@@ -11,6 +12,38 @@ from analysis_v2.data.concept_industry_mapping import (
     get_industry_concepts,
     load_concept_industry_mapping,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_membership(tmp_path, monkeypatch):
+    """Exercise the membership loader and intersection code without a private cache."""
+    from analysis_v2.core import config
+    from analysis_v2.data import concept_industry_mapping as mapping
+    from analysis_v2.data import concept_loader
+
+    monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(config, "MARKET_DATA_DIR", tmp_path / "market_data")
+    monkeypatch.setattr(concept_loader, "_concept_mapping", None)
+    for attr in ("_manager", "_concept_industry_map", "_industry_concept_map"):
+        monkeypatch.setattr(mapping, attr, None)
+    concept_dir = tmp_path / "temp" / "concept_members"
+    concept_dir.mkdir(parents=True)
+    industry_dir = (
+        config.MARKET_DATA_DIR / "meta" / "industry" / "fetch_date=2024-01-02"
+    )
+    industry_dir.mkdir(parents=True)
+    groups = {"fd": "电力设备", "cxy": "医药生物", "gfjg": "国防军工", "hwqc": "汽车"}
+    rows = []
+    for group, (key, industry) in enumerate(groups.items()):
+        symbols = [f"TEST{group}{i}.SZ" for i in range(5)]
+        rows.extend({"symbol": sym, "industry_l1": industry} for sym in symbols)
+        # One unrelated constituent stays below the configured overlap threshold.
+        pd.DataFrame(
+            {"instrument": [*symbols, f"TEST{(group + 1) % 4}0.SZ"]}
+        ).to_parquet(concept_dir / f"gn_{key}.parquet", index=False)
+    pd.DataFrame(rows).assign(
+        fetch_date=pd.Timestamp("2024-01-02"), _source="synthetic_fixture"
+    ).to_parquet(industry_dir / "data.parquet", index=False)
 
 
 class TestConceptIndustryMapping:

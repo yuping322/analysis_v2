@@ -153,14 +153,14 @@ class TestETFTimingGatedStrategies:
         assert s.gate_weights == (0.55, 0.30, 0.15)
         assert s.composite_threshold == 0.40
 
-    def test_compute_gate_signal_d4_north(self):
+    def test_compute_gate_signal_d4_north(self, etf_gate_market):
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
 
         sig = _compute_gate_signal("D4_north", "2024-01-01", "2024-12-31")
         assert len(sig) > 100
         assert set(sig.dropna().unique()).issubset({0.0, 1.0})
 
-    def test_compute_gate_signal_d7_pe(self):
+    def test_compute_gate_signal_d7_pe(self, etf_gate_market):
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
 
         sig = _compute_gate_signal("D7_pe", "2024-01-01", "2024-12-31")
@@ -168,7 +168,7 @@ class TestETFTimingGatedStrategies:
         # D7_pe PE<0.7 是布尔
         assert set(sig.dropna().unique()).issubset({0.0, 1.0})
 
-    def test_compute_gate_signal_d8_usd(self):
+    def test_compute_gate_signal_d8_usd(self, etf_gate_market):
         from analysis_v2.strategies.etf_timing_gated import _compute_gate_signal
 
         sig = _compute_gate_signal("D8_usd", "2024-01-01", "2024-12-31")

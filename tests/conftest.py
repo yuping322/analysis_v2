@@ -161,3 +161,48 @@ def synthetic_with_financial():
     df["roe_ttm"] = df["symbol"].map(roe_map).astype(float)
     df["gross_profit_margin"] = df["symbol"].map(gpm_map).astype(float)
     return df
+
+
+@pytest.fixture(scope="session")
+def _etf_gate_market(tmp_path_factory):
+    """Isolated daily inputs for the 2024 ETF gate tests, including the PE warmup."""
+    root = tmp_path_factory.mktemp("etf_gate_market")
+    dates = pd.bdate_range("2024-01-01", "2024-12-31")
+    step = np.arange(len(dates))
+    cycle = np.sin(step / 14)
+    panels = {
+        "index_daily": pd.DataFrame(
+            {
+                "date": dates.repeat(2),
+                "index_code": np.tile(["000300.SH", "000852.SH"], len(dates)),
+                "close": np.column_stack(
+                    (3200 + 150 * cycle, 5000 - 250 * cycle)
+                ).ravel(),
+            }
+        ),
+        "index_valuation": pd.DataFrame(
+            {
+                "date": dates,
+                "index_code": "000300.SH",
+                "pe": 12 + 2 * cycle,
+            }
+        ),
+        "north_money": pd.DataFrame({"date": dates, "north_net_inflow": 1e7 * cycle}),
+        "currency_exchange_rate": pd.DataFrame(
+            {"date": dates, "usd_cny": 7 + 0.2 * cycle}
+        ),
+    }
+    for table, panel in panels.items():
+        dest = root / "daily" / table
+        dest.mkdir(parents=True)
+        panel.assign(_source="synthetic_fixture").to_parquet(
+            dest / "2024.parquet", index=False
+        )
+    return root
+
+
+@pytest.fixture
+def etf_gate_market(_etf_gate_market, monkeypatch):
+    from analysis_v2.factors.etf_timing import _data_loader
+
+    monkeypatch.setattr(_data_loader, "_module_cache_root", lambda: _etf_gate_market)
