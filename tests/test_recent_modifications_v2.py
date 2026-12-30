@@ -414,6 +414,20 @@ class _LogCapture:
 class TestThemeConfigChanges:
     """Verify theme_config.py: load order swap + empty symbol handling."""
 
+    @pytest.fixture(autouse=True)
+    def _isolate_theme_state(self, tmp_path, monkeypatch):
+        """Exercise the loader in a private directory and restore all singleton state."""
+        from analysis_v2.core import config, theme_config
+        from analysis_v2.data import theme_provider
+
+        root = tmp_path / "themes"
+        monkeypatch.setattr(config, "THEME_DATA_DIR", root)
+        monkeypatch.setattr(theme_provider, "THEME_DATA_DIR", root)
+        monkeypatch.setattr(theme_config, "_theme_provider", None)
+        monkeypatch.setattr(theme_config.ThemeRegistry, "_instance", None)
+        for attr in ("_instance", "_themes", "_symbol_to_themes", "_baskets"):
+            monkeypatch.setattr(theme_provider.ThemeLocalProvider, attr, None)
+
     def test_load_uses_provider_get_themes(self):
         """ThemeRegistry.__init__ should delegate to ThemeLocalProvider.get_themes()."""
         import inspect
@@ -428,13 +442,6 @@ class TestThemeConfigChanges:
         """Theme entries with empty symbol lists must not crash ThemeRegistry."""
         from analysis_v2.core.theme_config import ThemeRegistry
         from analysis_v2.data.theme_provider import ThemeLocalProvider
-
-        # Force re-init both singletons
-        ThemeRegistry._instance = None
-        ThemeLocalProvider._instance = None
-        ThemeLocalProvider._themes = None
-        ThemeLocalProvider._symbol_to_themes = None
-        ThemeLocalProvider._baskets = None
 
         with patch.object(ThemeLocalProvider, "_load") as mock_load:
             mock_load.return_value = None
@@ -460,13 +467,6 @@ class TestThemeConfigChanges:
             # Both normal themes must be present
             assert "Normal Theme" in registry._cache
             assert "Another Normal" in registry._cache
-
-        # Cleanup singleton state
-        ThemeRegistry._instance = None
-        ThemeLocalProvider._instance = None
-        ThemeLocalProvider._themes = None
-        ThemeLocalProvider._symbol_to_themes = None
-        ThemeLocalProvider._baskets = None
 
     def test_missing_theme_file_no_crash(self):
         """Missing theme_definitions.json must not cause import error."""

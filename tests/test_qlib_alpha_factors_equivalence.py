@@ -238,6 +238,15 @@ class MixedNaNDataSource:
         )
 
 
+@pytest.fixture(autouse=True)
+def _isolate_qlib_data_source(monkeypatch):
+    """Restore both handles changed by set_data_source, even after a failed assertion."""
+    from analysis_v2.data.context import DataSourceContext
+
+    monkeypatch.setattr(DataSourceContext, "_global_default", None)
+    monkeypatch.setattr(DataSourceContext._local, "_data_source", None, raising=False)
+
+
 def _set_data_source(factor, data_source):
     """Set the data source for a factor instance."""
     from analysis_v2.data.context import DataSourceContext
