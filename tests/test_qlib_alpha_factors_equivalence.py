@@ -957,6 +957,12 @@ class TestAlphaExprReferenceTablesWellFormed:
         )
 
 
+@pytest.fixture(scope="class")
+def pit_data_source():
+    """Keep the PIT fixture discoverable without chaining classmethod descriptors."""
+    return FixedPointInTimeDataSource(seed=123, n_days=400)
+
+
 class TestPointInTimeInvariance:
     """Regression test for P0-1: qlib_alpha rank()/`.rank(pct=True)` used to
     rank a Series against its ENTIRE history (including future rows), so the
@@ -964,11 +970,6 @@ class TestPointInTimeInvariance:
     — a look-ahead bug. After the fix (expanding().rank(pct=True)), the value
     at day T must be identical whether or not data after T is available.
     """
-
-    @classmethod
-    @pytest.fixture(scope="class")
-    def data_source(cls):
-        return FixedPointInTimeDataSource(seed=123, n_days=400)
 
     def _check_invariance(self, factor_name, data_source):
         factor = FactorRegistry.get(factor_name)
@@ -1002,12 +1003,12 @@ class TestPointInTimeInvariance:
         )
 
     @pytest.mark.parametrize("factor_name", _ALL_ALPHA101_NAMES)
-    def test_alpha101_point_in_time_invariant(self, factor_name, data_source):
-        self._check_invariance(factor_name, data_source)
+    def test_alpha101_point_in_time_invariant(self, factor_name, pit_data_source):
+        self._check_invariance(factor_name, pit_data_source)
 
     @pytest.mark.parametrize("factor_name", _ALL_ALPHA191_NAMES)
-    def test_alpha191_point_in_time_invariant(self, factor_name, data_source):
-        self._check_invariance(factor_name, data_source)
+    def test_alpha191_point_in_time_invariant(self, factor_name, pit_data_source):
+        self._check_invariance(factor_name, pit_data_source)
 
 
 # ============================================================================
