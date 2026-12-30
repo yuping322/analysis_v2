@@ -12,7 +12,7 @@ from __future__ import annotations
 import plistlib
 import stat
 import subprocess
-import sys
+import runpy
 from pathlib import Path
 from tests.optional_deps import requires_zsh
 
@@ -161,15 +161,17 @@ def test_setup_sh_log_dir_matches_plist_standard_out_path():
     这类漂移 (之前 bug)。
     """
     # 取 plist 里的 StandardOutPath
-    with PLIST.open("rb") as f:
-        cfg = plistlib.load(f)
+    renderer = REPO_ROOT / "scripts" / "launchd" / "render_plist.py"
+    render = runpy.run_path(str(renderer))["render"]
+    cfg = plistlib.loads(render(PLIST, REPO_ROOT))
+    assert cfg["ProgramArguments"][1] == str(RUN_SH)
     out_path = Path(cfg["StandardOutPath"])
     expected_log_dir = out_path.parent  # .../analysis_v2/logs
     # setup 脚本里 LOG_DIR 变量定义必须指向同一目录
     src = SETUP_SH.read_text(encoding="utf-8")
     # 简单语法: PROJECT_ROOT 应等于 expected_log_dir.parent
     expected_project_root = expected_log_dir.parent
-    assert expected_project_root.name == "analysis_v2", (
+    assert expected_project_root == REPO_ROOT, (
         f"plist StandardOutPath 不在 analysis_v2/logs 下: {out_path}"
     )
     # setup 脚本里 hardcoded LOG_DIR / 拼接方式不能脱离 PROJECT_ROOT

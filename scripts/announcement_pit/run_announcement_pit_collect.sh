@@ -9,7 +9,7 @@ set -euo pipefail
 
 export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
 
-PROJECT_ROOT="/Users/fengzhi/Downloads/git2/analysis_v2"
+PROJECT_ROOT="${PROJECT_ROOT:-${0:A:h:h:h}}"
 cd "${PROJECT_ROOT}"
 mkdir -p logs
 

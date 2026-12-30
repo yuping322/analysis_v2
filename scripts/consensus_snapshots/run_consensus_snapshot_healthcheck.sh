@@ -7,7 +7,7 @@ set -uo pipefail
 export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
   # 故意不带 -e: 让 health_check 失败时 exit non-zero, launchd 记 stderr
 
-PROJECT_ROOT="/Users/fengzhi/Downloads/git2/analysis_v2"
+PROJECT_ROOT="${PROJECT_ROOT:-${0:A:h:h:h}}"
 SNAPSHOT_DIR="${PROJECT_ROOT}/data_cache/consensus_snapshots"
 LOG="${PROJECT_ROOT}/logs/consensus_snapshot_healthcheck.log"
 ALERT="${PROJECT_ROOT}/logs/consensus_snapshot_alert.log"
@@ -33,15 +33,15 @@ if [[ ! -f "${PARTITION}" ]]; then
 fi
 
 # 用 uv run 调 python 读 parquet 算行数 (避免本机装 pyarrow)
-ROW_COUNT=$(uv run --quiet python -c "
+ROW_COUNT=$(uv run --quiet --project "${PROJECT_ROOT}" python -c "
 import pandas as pd, sys
 try:
-    df = pd.read_parquet('${PARTITION}')
+    df = pd.read_parquet(sys.argv[1])
     print(len(df))
 except Exception as e:
     print(f'ERR:{e}', file=sys.stderr)
     sys.exit(2)
-" 2>/dev/null)
+" "${PARTITION}" 2>/dev/null)
 
 if [[ -z "${ROW_COUNT}" || "${ROW_COUNT}" -le 0 ]]; then
   MSG="${TS} [ALERT] ${DATE} partition EMPTY (rows=${ROW_COUNT}): ${PARTITION}"

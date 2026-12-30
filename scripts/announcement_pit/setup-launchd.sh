@@ -43,14 +43,19 @@ do_install() {
   for plist in "${PLIST_FILES[@]}"; do
     label=$(basename "${plist}" .plist)
     dst="${LAUNCH_AGENTS}/${label}.plist"
-    if [[ -e "${dst}" ]] && ! diff -q "${plist}" "${dst}" > /dev/null 2>&1; then
-      _yellow "updating ${dst} (content changed)"
-    elif [[ -e "${dst}" ]]; then
+    local rendered
+    rendered=$(mktemp "${dst}.XXXXXX")
+    if ! python3 "${SCRIPT_DIR}/../launchd/render_plist.py" "${plist}" "${PROJECT_ROOT}" > "${rendered}"; then
+      rm -f "${rendered}"
+      return 1
+    fi
+    if [[ -e "${dst}" ]] && cmp -s "${rendered}" "${dst}"; then
+      rm -f "${rendered}"
       _green "${dst} already up-to-date"
     else
-      _green "copying ${plist} -> ${dst}"
+      mv "${rendered}" "${dst}"
+      _green "updated ${dst}"
     fi
-    cp "${plist}" "${dst}"
     launchctl load -w "${dst}" 2>&1 || _yellow "launchctl load returned non-zero for ${label} (maybe already loaded)"
   done
   _green "\nDone. Verify with: $0 verify"

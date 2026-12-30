@@ -10,7 +10,7 @@ Verifies:
 
 from __future__ import annotations
 
-import json
+import runpy
 import plistlib
 import shutil
 import subprocess
@@ -64,13 +64,16 @@ def test_plist_label_and_schedule():
 def test_plist_runs_collect_script():
     for label, _, _ in EXPECTED:
         p = DIR / f"{label}.plist"
-        with p.open("rb") as f:
-            data = plistlib.load(f)
+        renderer = REPO_ROOT / "scripts" / "launchd" / "render_plist.py"
+        render = runpy.run_path(str(renderer))["render"]
+        data = plistlib.loads(render(p, REPO_ROOT))
+        assert Path(data["StandardOutPath"]).parent == REPO_ROOT / "logs"
+        assert Path(data["StandardErrorPath"]).parent == REPO_ROOT / "logs"
         args = data["ProgramArguments"]
         # ["/bin/zsh", ".../run_announcement_pit_collect.sh", ...]
         assert args[0] == "/bin/zsh"
         assert str(args[1]).endswith("run_announcement_pit_collect.sh")
-        assert args[1].startswith(str(REPO_ROOT))
+        assert args[1] == str(RUN_SH)
 
 
 def test_collect_script_exists_and_executable():

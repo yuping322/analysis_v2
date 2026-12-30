@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-import json
+import runpy
 import plistlib
 import shutil
 import stat
@@ -55,8 +55,11 @@ def test_healthcheck_plist_label():
 
 
 def test_healthcheck_plist_runs_healthcheck_script():
-    with PLIST.open("rb") as f:
-        plist = plistlib.load(f)
+    renderer = REPO_ROOT / "scripts" / "launchd" / "render_plist.py"
+    render = runpy.run_path(str(renderer))["render"]
+    plist = plistlib.loads(render(PLIST, REPO_ROOT))
+    assert Path(plist["StandardOutPath"]).parent == REPO_ROOT / "logs"
+    assert Path(plist["StandardErrorPath"]).parent == REPO_ROOT / "logs"
     args = plist["ProgramArguments"]
     assert str(RUN_SH) in args, f"plist 必须调 {RUN_SH}, 实际 {args}"
 
