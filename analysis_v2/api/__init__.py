@@ -1125,12 +1125,9 @@ def walkforward(
     factor_panel = factor_panel.loc[common_dates, common_symbols]
     returns = returns.loc[common_dates, common_symbols]
 
-    train_mask = (factor_panel.index >= pd.to_datetime(train_start)) & (
-        factor_panel.index <= pd.to_datetime(train_end)
-    )
-    test_mask = (factor_panel.index >= pd.to_datetime(test_start)) & (
-        factor_panel.index <= pd.to_datetime(test_end)
-    )
+    dates = pd.to_datetime(common_dates)
+    train_mask = (dates >= pd.Timestamp(train_start)) & (dates <= pd.Timestamp(train_end))
+    test_mask = (dates >= pd.Timestamp(test_start)) & (dates <= pd.Timestamp(test_end))
 
     result: dict[str, Any] = {"periods": {}}
     for p in periods:
@@ -1188,12 +1185,15 @@ def data_quality(
         if check_missing:
             entry["availability"] = cache.availability([name], start, end).get(name, {})
 
-        panel = cache.get(name, start, end)
-        if panel.empty:
-            entry["quality"] = {"coverage": 0.0, "nan_ratio": 1.0}
+        if check_nan or check_outliers:
+            panel = cache.get(name, start, end)
+            entry["quality"] = (
+                {"coverage": 0.0, "nan_ratio": 1.0}
+                if panel.empty
+                else FactorEval.quality(panel)
+            )
         else:
-            q = FactorEval.quality(panel)
-            entry["quality"] = q if check_nan or check_outliers else {}
+            entry["quality"] = {}
 
         result[name] = entry
 

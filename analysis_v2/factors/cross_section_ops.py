@@ -183,7 +183,7 @@ def to_multiindex(wide: pd.DataFrame, name: str = "") -> pd.DataFrame:
     # pandas 3.0 移除了 stack 的 dropna 参数（传了会 ValueError）。新实现
     # 本身就保留 NaN 行，等价于旧的 dropna=False——实测 2x2 含 2 个 NaN 的
     # 面板 stack() 后仍是 4 行，语义不变。
-    stacked = wide.stack().to_frame(name)
+    stacked = wide.stack(future_stack=True).to_frame(name)
     stacked.index.names = ["date", "symbol"]
     return stacked
 

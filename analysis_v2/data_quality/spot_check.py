@@ -9,8 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-
-from analysis_v2.core.config import TEMP_VALIDATION_DIR
+from qdata.core.config import TEMP_VALIDATION_DIR
 
 from ._terminal import colorize as _color
 from .comparison_runner import run_comparison

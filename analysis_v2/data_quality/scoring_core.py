@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from analysis_v2.core.config import TEMP_VALIDATION_DIR
+from qdata.core.config import TEMP_VALIDATION_DIR
 
 from ._terminal import colorize as _color
 from .freshness import score_for_days_since

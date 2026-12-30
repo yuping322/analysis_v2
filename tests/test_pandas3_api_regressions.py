@@ -28,6 +28,8 @@ import pandas as pd
 import pytest
 
 _REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+# quant-core pins pandas 2.2+, whose opt-in engine became the default in 3.0.
+_STACK_OPTIONS = {"future_stack": True} if pd.__version__.startswith("2.") else {}
 
 
 def test_stack_without_dropna_keeps_nan_rows():
@@ -40,7 +42,7 @@ def test_stack_without_dropna_keeps_nan_rows():
         {"A": [1.0, np.nan], "B": [np.nan, 4.0]},
         index=pd.to_datetime(["2026-01-01", "2026-01-02"]),
     )
-    stacked = wide.stack()  # noqa: PD013 - 本测试的对象就是 stack 本身
+    stacked = wide.stack(**_STACK_OPTIONS)  # noqa: PD013 - 本测试的对象就是 stack 本身
     assert len(stacked) == 4, f"NaN 行被丢了，只剩 {len(stacked)} 行"
     assert int(stacked.isna().sum()) == 2
 
@@ -49,7 +51,7 @@ def test_stack_with_dropna_still_raises():
     """确认这不是"以后可能坏"，而是当前 pandas 上确定会崩。"""
     wide = pd.DataFrame({"A": [1.0]}, index=[0])
     with pytest.raises(ValueError, match="dropna"):
-        wide.stack(dropna=False)  # type: ignore[call-arg]  # noqa: PD013
+        wide.stack(dropna=False, **_STACK_OPTIONS)  # type: ignore[call-arg]  # noqa: PD013
 
 
 def test_series_reindex_with_columns_still_raises():

@@ -32,9 +32,8 @@ from typing import Any
 
 import duckdb
 
+from analysis_v2.core.config import CACHE_DIR, MARKET_DATA_DIR
 from analysis_v2.core.symbols import (
-    CACHE_DIR,
-    MARKET_DATA_DIR,
     STOCK_POOL_CONFIG,
     _get_symbols_with_data,
     _read_all_symbols_txt,

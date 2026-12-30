@@ -84,7 +84,8 @@ class TestEventLiveWriteToCacheIsAtomic:
         """_write_to_cache 必须经过 write_atomic_parquet，而不是裸 to_parquet。"""
         from analysis_v2.data import event_live
 
-        monkeypatch.setattr(event_live, "CACHE_DIR", tmp_path)
+        monkeypatch.setattr(event_live, "MARKET_DATA_DIR", tmp_path / "market_data")
+        monkeypatch.setattr(event_live, "STORAGE_LAYOUT", "hive")
 
         called = {}
 

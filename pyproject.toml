@@ -45,6 +45,8 @@ dependencies = [
     "osqp>=0.6",
     # Required by analysis_v2.core.{ic_core,preprocess} and factors.risk_model.covariance (since 29bc8fc)
     "quant-core==1.0.2",
+    # analysis_v2.data_quality delegates to qdata v1, including during CLI registration.
+    "quant-data-platform==1.0.1",
 ]
 
 [project.scripts]
@@ -127,6 +129,7 @@ all = [
 
 [tool.uv.sources]
 # The original 1.x APIs used by the archived research code are maintained on GitHub.
+quant-data-platform = { git = "https://github.com/yuping322/quant-data-platform.git", rev = "83d768b6fd3bee55f694801c2acf650f9870c035" }
 quant-core = { git = "https://github.com/yuping322/quant-core.git", rev = "6dbe3f677045c0a8dec0e05a2ebc2a66fc53ce0f" }
 factor-evaluation = { git = "https://github.com/yuping322/factor-evaluation.git", rev = "b90148778c349e4ae9e91bfaf607d2b822e2a7c9" }
 

@@ -6,7 +6,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from analysis_v2.core.config import TEMP_VALIDATION_DIR
+from qdata.core.config import TEMP_VALIDATION_DIR
 
 from ._terminal import colorize as _color
 from .comparator import ALL_CONFIGS, ComparisonSummary

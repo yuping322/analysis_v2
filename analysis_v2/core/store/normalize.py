@@ -670,6 +670,7 @@ def _normalize_date_columns(df: pd.DataFrame) -> pd.DataFrame:
         if col_lower not in _DATE_COLUMN_NAMES:
             continue
         if pd.api.types.is_datetime64_any_dtype(df[col]):
+            df[col] = df[col].dt.as_unit("us")
             continue
         with contextlib.suppress(Exception):
             converted = pd.to_datetime(df[col], errors="coerce").astype(

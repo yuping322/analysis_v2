@@ -314,7 +314,10 @@ class OverfittingDetector:
     ) -> dict[str, float]:
         """自助法测试"""
         n_samples = self.config["bootstrap_samples"]
-        n_periods = len(factor_panel)
+        dates = factor_panel.index.intersection(returns_panel.index)
+        factor_panel = factor_panel.loc[dates]
+        returns_panel = returns_panel.loc[dates]
+        n_periods = len(dates)
         common_cols_all = factor_panel.columns.intersection(returns_panel.columns)
         if len(common_cols_all) == 0:
             return {
@@ -335,18 +338,14 @@ class OverfittingDetector:
                 skipped_bootstrap += 1
                 continue
 
-            is_panel = factor_panel.iloc[sample_indices]
-            oos_panel = factor_panel.iloc[oos_indices]
-
-            common_is_dates = is_panel.index.intersection(returns_panel.index)
-            common_oos_dates = oos_panel.index.intersection(returns_panel.index)
+            # Draw paired observations. Label intersection would collapse repeated
+            # dates in a bootstrap sample and lose their multiplicity.
             is_ic = compute_mean_ic(
-                is_panel.loc[common_is_dates, common_cols_all],
-                returns_panel.loc[common_is_dates, common_cols_all],
+                factor_panel.iloc[sample_indices].reset_index(drop=True),
+                returns_panel.iloc[sample_indices].reset_index(drop=True),
             )
             oos_ic = compute_mean_ic(
-                oos_panel.loc[common_oos_dates, common_cols_all],
-                returns_panel.loc[common_oos_dates, common_cols_all],
+                factor_panel.iloc[oos_indices], returns_panel.iloc[oos_indices]
             )
 
             if is_ic != 0:

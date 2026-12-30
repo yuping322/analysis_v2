@@ -74,7 +74,7 @@ def _copy_source_tree(dst: Path) -> None:
         skip |= {n for n in names if n == "__pycache__" or n.endswith(".egg-info")}
         return skip
 
-    shutil.copytree(REPO_ROOT, dst, ignore=_ignore)
+    shutil.copytree(REPO_ROOT, dst, ignore=_ignore, symlinks=True)
 
 
 @pytest.mark.slow

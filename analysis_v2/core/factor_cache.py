@@ -686,8 +686,8 @@ class FactorCache:
 
     def load_market_panel(
         self,
-        start: str,
-        end: str,
+        start: str | None,
+        end: str | None,
         columns: list[str] | None = None,
         min_symbols: int = 500,
     ) -> dict[str, pd.DataFrame]:
@@ -731,7 +731,8 @@ class FactorCache:
             logger.warning("Market data not found at %s", base)
             return {}
 
-        s_dt, e_dt = pd.to_datetime(start), pd.to_datetime(end)
+        s_dt = pd.to_datetime(start) if start is not None else pd.Timestamp.min
+        e_dt = pd.to_datetime(end) if end is not None else pd.Timestamp.max
         records = []
 
         # 1) Coarse bucket parquet files directly under stock_daily/
@@ -1541,7 +1542,7 @@ class FactorCache:
         for name, panel in panels.items():
             if panel.empty:
                 continue
-            stacked = panel.stack().to_frame(name)
+            stacked = panel.stack(future_stack=True).to_frame(name)
             aligned.append(stacked)
         if not aligned:
             return pd.DataFrame()

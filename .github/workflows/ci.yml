@@ -53,7 +53,7 @@ jobs:
         python-version: ${{ matrix.python-version }}
 
     - name: Install dependencies
-      run: uv sync --locked --extra dev --extra backtesting
+      run: uv sync --locked --extra dev --extra backtesting --extra talib --extra factor-eval
 
     - name: Build minimal test data cache
       run: uv run python scripts/make_test_data_cache.py

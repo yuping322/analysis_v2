@@ -1422,6 +1422,23 @@ else:
 # 新增 4 个 numba kernel 函数 (2026-05)
 # ═══════════════════════════════════════════════════════════════
 
+def _period_id_within_group(rm: np.ndarray, g: np.ndarray) -> np.ndarray:
+    """每行分配一个报告期序号（0-based，同组内单调递增）。
+
+    values/report_months 是按 daily_ref 广播到日频的数组，同一份报告
+    在公告日到下一份报告公告日之间会重复出现在每个交易日——所以"新的
+    一期"要看 report_months 相对上一行是否变化，不能假设每一行都是
+    新的一期。缺 report_months（NaN，还没有任何报告可用）的行标 -1。
+    """
+    df = pd.DataFrame({"g": g, "rm": rm})
+    valid = ~pd.isna(df["rm"])
+    changed = (df["rm"] != df["rm"].shift(1)) | (df["g"] != df["g"].shift(1))
+    new_period = changed & valid
+    pid = new_period.groupby(df["g"]).cumsum() - 1
+    pid = pid.where(valid, -1).astype(int)
+    return pid.to_numpy()
+
+
 if _NUMBA_AVAILABLE:
 
     @njit(cache=True)
@@ -1659,22 +1676,6 @@ if _NUMBA_AVAILABLE:
         )
 
 else:
-
-    def _period_id_within_group(rm: np.ndarray, g: np.ndarray) -> np.ndarray:
-        """每行分配一个报告期序号（0-based，同组内单调递增）。
-
-        values/report_months 是按 daily_ref 广播到日频的数组，同一份报告
-        在公告日到下一份报告公告日之间会重复出现在每个交易日——所以"新的
-        一期"要看 report_months 相对上一行是否变化，不能假设每一行都是
-        新的一期。缺 report_months（NaN，还没有任何报告可用）的行标 -1。
-        """
-        df = pd.DataFrame({"g": g, "rm": rm})
-        valid = ~pd.isna(df["rm"])
-        changed = (df["rm"] != df["rm"].shift(1)) | (df["g"] != df["g"].shift(1))
-        new_period = changed & valid
-        pid = new_period.groupby(df["g"]).cumsum() - 1
-        pid = pid.where(valid, -1).astype(int)
-        return pid.to_numpy()
 
     def _decumulate_quarterly_pandas(values, gids, _ng, report_months, fill_na=np.nan):
         """Pandas fallback for quarterly decumulation（按报告期边界，不是按行）。"""
