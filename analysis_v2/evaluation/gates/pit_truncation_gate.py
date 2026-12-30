@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
-from scipy import stats
 
+from analysis_v2.core.ic_core import cross_sectional_ic
 from analysis_v2.evaluation.gates.base import Gate
 
 if TYPE_CHECKING:
@@ -119,7 +119,13 @@ class PITTruncationGate(Gate):
 
                 m = np.isfinite(a) & np.isfinite(b)
                 if m.sum() >= 30:
-                    c = float(stats.spearmanr(a[m], b[m]).statistic)
+                    aligned = cross_sectional_ic(
+                        pd.DataFrame([a[m]], index=[d]),
+                        pd.DataFrame([b[m]], index=[d]),
+                        method="rank",
+                        min_stocks=30,
+                    )
+                    c = float(aligned.iloc[0])
                     if np.isfinite(c):
                         corrs.append(c)
                     denom = np.maximum(np.abs(a[m]), 1e-6)

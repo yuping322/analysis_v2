@@ -63,9 +63,7 @@ def _aligned_return_panel(
     index_code: str = _BENCHMARK,
 ) -> tuple[pd.DataFrame, pd.Series] | None:
     """加载全股票池与市场指数的对齐日收益率矩阵（用于面板级向量化加速）。"""
-    from analysis_v2.data.context import DataSourceContext
-
-    ds = factor.data_source or DataSourceContext.get_data_source()
+    ds = factor.data_source or FactorBase.current_data_source()
     if ds is None or not hasattr(ds, "get_market_panels"):
         return None
     try:

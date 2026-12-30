@@ -530,12 +530,17 @@ class FactorBase(ABC):
         """返回因子可调参数（子类可重写）"""
         return {}
 
-    @property
-    def data_source(self):
-        """获取数据源"""
+    @staticmethod
+    def current_data_source():
+        """Resolve the active thread-local source for both panel and scalar factors."""
         from ..data.context import DataSourceContext
 
         return DataSourceContext.get_data_source()
+
+    @property
+    def data_source(self):
+        """获取数据源"""
+        return self.current_data_source()
 
 
 class VectorizedFactorBase(FactorBase):

@@ -50,20 +50,11 @@ def _get_industry_df(date: str, level: str = "sw_l1") -> pd.DataFrame:
 
     base = MARKET_DATA_DIR / "daily" / "news_sentiment_daily"
     if base.exists():
-        dates_set = {
-            p.name.replace("date=", "")
-            for p in base.iterdir()
-            if p.is_dir() and p.name.startswith("date=")
-        }
-        for fp in base.glob("*.parquet"):
-            if fp.is_file() and not fp.name.endswith(".tmp"):
-                try:
-                    _d = pd.read_parquet(fp, columns=["date"])
-                    if "date" in _d.columns:
-                        dates_set.update(_d["date"].astype(str).str[:10].dropna().unique())
-                except Exception:
-                    pass
-        dates = sorted(dates_set)
+        from analysis_v2.core.store import PartitionManager
+
+        dates = PartitionManager(MARKET_DATA_DIR).list_all_partitions(
+            "news_sentiment_daily", "daily", "date"
+        )
         for d in reversed(dates):
             k = f"{d}_{level}"
             if k in _INDUSTRY_CACHE:

@@ -972,7 +972,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
     if table_name == "news_sentiment_daily":
         import pandas as pd
 
-        from analysis_v2.data.news.sentiment_scorer import score_sentiment
+        from analysis_v2.data import news
 
         scored_rows = []
         # 1. Stock announcements already carry exact symbol
@@ -986,7 +986,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
                 title = str(r.get("title") or "").strip()
                 if sym and title:
                     scored_rows.append(
-                        {"symbol": sym, "score": float(score_sentiment(title)), "source": "stock_announcement"}
+                        {"symbol": sym, "score": float(news.score_sentiment(title)), "source": "stock_announcement"}
                     )
         # 2. Match news_raw / news_flash titles to stock names from stock_basic
         try:
@@ -1009,7 +1009,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
                     text = f"{r.get('title', '')} {str(r.get('content', ''))[:120]}"
                     if not text.strip():
                         continue
-                    sc = float(score_sentiment(text))
+                    sc = float(news.score_sentiment(text))
                     src = str(r.get("source") or "news_raw")
                     for nm, sym in name_to_sym.items():
                         if nm in text:

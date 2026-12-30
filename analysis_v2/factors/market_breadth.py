@@ -92,11 +92,9 @@ def _load_breadth_base(start_date: str | None, end_date: str | None) -> pd.DataF
     Returns:
         date-indexed DataFrame，列: advances, declines, adv_vol, decl_vol, net_advances
     """
-    from analysis_v2.data.context import DataSourceContext
-
     close = pd.DataFrame()
     volume = pd.DataFrame()
-    ds = DataSourceContext.get_data_source()
+    ds = FactorBase.current_data_source()
     if ds is not None and hasattr(ds, "get_market_panels"):
         try:
             mp = ds.get_market_panels(start=start_date, end=end_date, columns=["close", "volume"])

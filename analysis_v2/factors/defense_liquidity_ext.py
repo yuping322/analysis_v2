@@ -94,9 +94,7 @@ class LiquidityTurnoverFactor(FactorBase):
 
 def _load_daily_turnover(symbol, end_date=None, count=500):
     """从 DataSourceContext 或 stock_daily 缓存加载换手率序列。"""
-    from analysis_v2.data.context import DataSourceContext
-
-    ds = DataSourceContext.get_data_source()
+    ds = FactorBase.current_data_source()
     if ds is not None and hasattr(ds, "get_stock_daily"):
         try:
             fetch_n = max((count or 500) + WARMUP_MARGIN, 500)

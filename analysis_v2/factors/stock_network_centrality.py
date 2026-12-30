@@ -74,10 +74,8 @@ class NetworkCentralityBase(FactorBase):
     def _get_returns(
         self, symbols: list[str], end_date: str | None, start_date: str | None
     ) -> pd.DataFrame | None:
-        from analysis_v2.data.context import DataSourceContext
-
         close = None
-        ds = DataSourceContext.get_data_source()
+        ds = FactorBase.current_data_source()
         if ds is not None and hasattr(ds, "get_market_panels"):
             try:
                 mp = ds.get_market_panels(start=start_date, end=end_date, columns=["close"])

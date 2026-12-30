@@ -105,9 +105,7 @@ class RollSpreadFactor(FactorBase):
     def compute_batch(
         self, symbols, end_date=None, serial=False, start_date=None, _ctx=None, **kwargs
     ) -> pd.DataFrame:
-        from analysis_v2.data.context import DataSourceContext
-
-        ds = self.data_source or DataSourceContext.get_data_source()
+        ds = self.data_source or FactorBase.current_data_source()
         close = None
         if ds is not None and hasattr(ds, "get_market_panels"):
             try:

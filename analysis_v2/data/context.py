@@ -198,8 +198,14 @@ class DataSourceContext:
 
     @classmethod
     def reset(cls) -> None:
+        """Release the thread's source, including any default it published."""
+        source = getattr(cls._local, "_data_source", None)
         if hasattr(cls._local, "_data_source"):
             del cls._local._data_source
+        if threading.current_thread() is threading.main_thread():
+            with cls._global_lock:
+                if cls._global_default is source:
+                    cls._global_default = None
 
     @classmethod
     def create_realtime_source(cls, source: str = "mootdx", **kwargs: Any) -> Any:
