@@ -8,6 +8,9 @@ These tests are marked ``slow`` and are not run by default.
 Run ``pytest -m 'not slow'`` to skip them in everyday development.
 """
 
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+
 import pytest
 
 from analysis_v2.factor_batch.pipeline import run
@@ -28,7 +31,7 @@ _SLACK_FACTOR = 1.2
 
 
 @pytest.mark.slow
-def test_peak_memory_below_baseline() -> None:
+def test_peak_memory_below_baseline(tmp_path) -> None:
     """整条 pipeline 的峰值内存不应超过基线 × 1.2。
 
     ⚠️ 这条测试**跑起来是全市场 × 全年**（`symbols=None` + 243 个交易日），
@@ -49,8 +52,13 @@ def test_peak_memory_below_baseline() -> None:
         categories=["technical"],
         chunk_days=60,
         workers=2,
+        output_dir=str(tmp_path / "factors"),
     )
-    result: object = run(config)
+    # ru_maxrss covers the entire process lifetime. Each xdist worker has
+    # already executed unrelated tests, so measure the same workload in a
+    # fresh interpreter, including imports and initialization.
+    with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as pool:
+        result = pool.submit(run, config).result()
 
     # 先确认这一跑**真的算了东西**。2026-08-14 之前本地 trading_calendar 只有
     # 2026 年，2025 的日期会被日历过滤全滤空，pipeline 直接 `status="error"`
