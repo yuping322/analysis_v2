@@ -23,12 +23,12 @@ jobs:
     - uses: actions/checkout@v4
 
     - name: Install uv
-      uses: astral-sh/setup-uv@v4
+      uses: astral-sh/setup-uv@v7
       with:
         python-version: "3.12"
 
     - name: Install dependencies
-      run: uv sync
+      run: uv sync --locked
 
     - name: Check evaluation dependency boundaries
       run: bash scripts/dependency_check.sh
@@ -42,18 +42,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13"]
 
     steps:
     - uses: actions/checkout@v4
 
     - name: Install uv
-      uses: astral-sh/setup-uv@v4
+      uses: astral-sh/setup-uv@v7
       with:
         python-version: ${{ matrix.python-version }}
 
     - name: Install dependencies
-      run: uv sync --extra dev --extra backtesting
+      run: uv sync --locked --extra dev --extra backtesting
 
     - name: Build minimal test data cache
       run: uv run python scripts/make_test_data_cache.py
@@ -76,12 +76,12 @@ jobs:
     - uses: actions/checkout@v4
 
     - name: Install uv
-      uses: astral-sh/setup-uv@v4
+      uses: astral-sh/setup-uv@v7
       with:
         python-version: "3.12"
 
     - name: Install dependencies
-      run: uv sync --extra dev
+      run: uv sync --locked --extra dev
 
     - name: Run ruff (ratchet)
       run: uv run bash scripts/ci/lint_ratchet.sh ruff 9316
@@ -97,12 +97,12 @@ jobs:
     - uses: actions/checkout@v4
 
     - name: Install uv
-      uses: astral-sh/setup-uv@v4
+      uses: astral-sh/setup-uv@v7
       with:
         python-version: "3.12"
 
     - name: Install dependencies
-      run: uv sync --extra dev
+      run: uv sync --locked --extra dev
 
     - name: Run mypy (ratchet)
       run: uv run bash scripts/ci/lint_ratchet.sh mypy 2233
@@ -116,7 +116,7 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
-        python-version: "3.10"
+        python-version: "3.11"
 
     - name: Install build dependencies
       run: |

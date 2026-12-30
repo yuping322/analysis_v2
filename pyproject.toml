@@ -10,7 +10,8 @@ build-backend = "setuptools.build_meta"
 name = "analysis_v2"
 version = "2.0.1"
 description = "Financial analysis v2 - factors, signals, and risk"
-requires-python = ">=3.10"
+# quant-core 1.x and factor-evaluation 1.x both require Python 3.11.
+requires-python = ">=3.11"
 dependencies = [
     "pandas>=2.0.0",
     "numpy>=1.23.0",
@@ -37,14 +38,13 @@ dependencies = [
     "lightgbm>=4.6.0",
     "pytest-cov>=7.1.0",
     "qlib>=0.0.2.dev20",
-    "pyqlib>=0.9.7",
     "pyqlib>=0.9.7 ; python_full_version < '3.13'",
     "msgpack>=1.0.0",
     "httpx>=0.27.0",
     "cvxpy>=1.4",
     "osqp>=0.6",
     # Required by analysis_v2.core.{ic_core,preprocess} and factors.risk_model.covariance (since 29bc8fc)
-    "quant-core>=1.0.0",
+    "quant-core==1.0.2",
 ]
 
 [project.scripts]
@@ -54,7 +54,7 @@ analysis-v2 = "analysis_v2.cli:main"
 
 [project.optional-dependencies]
 # --- Factor evaluation v1.0 (M5 shadow bridge, optional until distributed) ---
-factor-eval = ["factor-evaluation>=1.0.0"]
+factor-eval = ["factor-evaluation==1.0.0"]
 
 # --- Data adapters ---
 akshare = ["akshare>=1.18.60"]
@@ -86,9 +86,6 @@ dl = ["torch>=2.0"]
 
 # --- Backtesting ---
 backtesting = ["vectorbt>=0.25.0"]
-
-# --- Factor evaluation (opt-in M5 bridge) ---
-factor-eval = ["factor-evaluation>=1.0.0"]
 
 # --- Visualization ---
 # plotly 上限与主依赖（第 28 行）保持一致，理由同处。
@@ -127,6 +124,11 @@ dev = [
 all = [
     "analysis_v2[akshare,tushare,efinance,oss,talib,prod,pyqlib,ml,backtesting,viz,dev]",
 ]
+
+[tool.uv.sources]
+# The original 1.x APIs used by the archived research code are maintained on GitHub.
+quant-core = { git = "https://github.com/yuping322/quant-core.git", rev = "6dbe3f677045c0a8dec0e05a2ebc2a66fc53ce0f" }
+factor-evaluation = { git = "https://github.com/yuping322/factor-evaluation.git", rev = "b90148778c349e4ae9e91bfaf607d2b822e2a7c9" }
 
 [tool.uv]
 # akshare 在 Linux 上声明依赖 py-mini-racer>=0.6.0（PyPI 上这个包名已经
