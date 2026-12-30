@@ -201,7 +201,7 @@ class TestBbandsMultiOutput:
         merged = pd.concat(
             [
                 bbands["MIDDLE_A"].rename("middle"),
-                sma_result["value_A"].rename("sma"),
+                sma_result["A"].rename("sma"),
             ],
             axis=1,
         ).dropna()
@@ -295,7 +295,7 @@ class TestSingleOutputRegression:
         ref = ohlcv_panel.xs("close", axis=1, level=0)["A"].rolling(5).mean()
         merged = pd.concat(
             [
-                result["value_A"].rename("batch"),
+                result["A"].rename("batch"),
                 ref.rename("ref"),
             ],
             axis=1,

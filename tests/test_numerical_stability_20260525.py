@@ -251,11 +251,13 @@ class TestNaNInfinityPropagation:
     def test_nan_in_returns(self):
         """Test NaN handling in return calculations."""
         close = pd.Series([100.0, np.nan, 102.0, 103.0, np.nan, 105.0])
-        returns = close.pct_change()
+        returns = close.pct_change(fill_method=None)
 
-        # Should have NaN where close was NaN
+        # Missing either end of a return must keep the observation missing.
         assert np.isnan(returns.iloc[1])
         assert np.isnan(returns.iloc[4])
+        assert np.isnan(returns.iloc[2])
+        assert np.isnan(returns.iloc[5])
 
     def test_inf_in_returns(self):
         """Test inf handling in return calculations."""

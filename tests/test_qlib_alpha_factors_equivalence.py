@@ -346,20 +346,21 @@ class TestTimeSeriesHelpers:
         assert result.iloc[-1] == 3.0
 
     def test_rank_basic(self):
-        # Series 分支为时点安全的扩展窗口百分位排名（见 P0-1）：
-        # 每个位置只在“该日及之前”排名，第4个位置(4.0)的历史窗口
-        # 是 [1,5,3,4]，排第3 -> 3/4。
-        s = pd.Series([1.0, 5.0, 3.0, 4.0, 2.0])
+        s = pd.Series([1.0, 5.0, 3.0, 4.0, 2.0, 8.0, 6.0, 9.0, 10.0, 7.0])
         result = rank(s)
-        assert result.iloc[3] == pytest.approx(0.75)
+        assert result.iloc[:9].isna().all()
+        assert result.iloc[9] == pytest.approx(0.7)
 
     def test_rank_point_in_time_invariant(self):
-        """rank() 在位置 T 的值不应依赖 T 之后追加的数据（回归测试，P0-1）。"""
-        s = pd.Series([1.0, 5.0, 3.0, 4.0, 2.0, 7.0, 6.0])
+        """Use an independent oracle across warmup, ties and the rolling cutoff."""
+        s = pd.Series(np.random.default_rng(42).integers(0, 10, 85), dtype=float)
         full = rank(s)
-        for t in range(len(s)):
-            truncated = rank(s.iloc[: t + 1])
-            assert full.iloc[t] == pytest.approx(truncated.iloc[-1])
+        assert full.iloc[:9].isna().all()
+        for t in range(9, len(s)):
+            history = s.iloc[max(0, t - 59) : t + 1]
+            expected = history.rank(pct=True).iloc[-1]
+            assert full.iloc[t] == pytest.approx(expected)
+            assert rank(s.iloc[: t + 1]).iloc[-1] == pytest.approx(expected)
 
     def test_signed_power_basic(self):
         s = pd.Series([-2.0, 2.0, -3.0, 3.0])
@@ -397,20 +398,21 @@ class TestTimeSeriesHelpers:
         assert list(result) == [-1.0, 0.0, 1.0]
 
     def test_scale_basic(self):
-        # 时点安全的扩展窗口归一化（见 P0-1）：每个位置只按“该日及之前”
-        # |x| 之和归一化，因此只有最后一个位置（此时扩展窗口=全样本）的
-        # 归一化分母等于全样本绝对值之和，与旧的全样本一次性归一化行为一致。
-        s = pd.Series([1.0, 2.0, 3.0])
+        s = pd.Series(np.arange(1.0, 11.0))
         result = scale(s, 1.0)
-        assert abs(result.iloc[-1] - 3.0 / 6.0) < 0.001
+        assert result.iloc[:9].isna().all()
+        assert result.iloc[9] == pytest.approx(10.0 / 55.0)
 
     def test_scale_point_in_time_invariant(self):
-        """scale() 在位置 T 的值不应依赖 T 之后追加的数据（回归测试，P0-1）。"""
-        s = pd.Series([1.0, -2.0, 3.0, -4.0, 2.0])
+        """The denominator excludes future observations and dates older than 60."""
+        s = pd.Series(np.random.default_rng(42).normal(size=85))
         full = scale(s, 1.0)
-        for t in range(len(s)):
-            truncated = scale(s.iloc[: t + 1], 1.0)
-            assert full.iloc[t] == pytest.approx(truncated.iloc[-1])
+        assert full.iloc[:9].isna().all()
+        for t in range(9, len(s)):
+            history = s.iloc[max(0, t - 59) : t + 1]
+            expected = s.iloc[t] / history.abs().sum()
+            assert full.iloc[t] == pytest.approx(expected)
+            assert scale(s.iloc[: t + 1], 1.0).iloc[-1] == pytest.approx(expected)
 
     def test_returns_basic(self):
         close = pd.Series([100.0, 105.0, 102.0, 110.0])

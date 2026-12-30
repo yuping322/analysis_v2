@@ -125,9 +125,8 @@ class TestSingleOutput:
         result = f._compute_batch_from_panel(ctx, symbols, None, None)
         assert isinstance(result, pd.DataFrame)
         assert not result.empty
-        # 列名格式: {output_name}_{symbol}
-        expected_cols = [f"value_{s}" for s in symbols]
-        assert list(result.columns) == expected_cols
+        # 单输出与非加速路径一致，只有多输出才加输出名称前缀。
+        assert list(result.columns) == symbols
 
     def test_single_output_numerical_correctness(self, panel, symbols, ctx):
         def _sma(close):
@@ -145,13 +144,8 @@ class TestSingleOutput:
                 .mean()
                 .values
             )
-            col = f"val_{sym}"
-            fast_vals = fast[col].values.astype(float)
-            min_len = min(len(fast_vals), len(ref))
-            if min_len > 0:
-                np.testing.assert_allclose(
-                    fast_vals[:min_len], ref[:min_len], atol=1e-8
-                )
+            fast_vals = fast[sym].values.astype(float)
+            np.testing.assert_allclose(fast_vals, ref, atol=1e-8)
 
     def test_all_nan_for_short_data(self):
         def _sma_20(close):
@@ -188,7 +182,7 @@ class TestSingleOutput:
         ctx_1 = PanelContext(panel_1, count=50, symbols=syms)
         result = f._compute_batch_from_panel(ctx_1, syms, None, None)
         assert len(result) > 0
-        assert list(result.columns) == [f"val_{s}" for s in syms]
+        assert list(result.columns) == syms
 
 
 # ════════════════════════════════════════════════════════════════
@@ -394,7 +388,7 @@ class TestEdgeCases:
         result = f._compute_batch_from_panel(ctx_n, syms, None, None)
         assert not result.empty
         for s in syms[1:]:
-            assert not result[f"val_{s}"].isna().all()
+            assert not result[s].isna().all()
 
     def test_large_panel(self):
         def _sma(close):

@@ -39,31 +39,53 @@ class TestGSQuantFactorFixes:
 
     def test_gs_sharpe_with_constant_prices(self):
         """GS Sharpe should handle constant prices gracefully."""
-        # Constant prices -> zero returns -> zero Sharpe
+        # Zero variance leaves Sharpe undefined even after warmup.
         close = pd.Series([100.0] * 100)
         result = gs_sharpe_wrapper(close)
-        assert result.iloc[0] == 0.0
+        assert result.index.equals(close.index)
+        assert result.isna().all()
 
     def test_gs_sharpe_with_normal_data(self):
         """GS Sharpe should work with normal price data."""
         np.random.seed(42)
         close = pd.Series([100 * (1 + np.random.normal(0, 0.02)) for _ in range(100)])
         result = gs_sharpe_wrapper(close)
-        val = result.iloc[0]
-        assert isinstance(val, float)
-        assert not np.isnan(val)
+        assert result.index.equals(close.index)
+        assert result.iloc[:30].isna().all()
+        returns = close.pct_change(fill_method=None)
+        for t in range(30, len(close)):
+            window = returns.iloc[max(t - 59, 1) : t + 1]
+            expected = (window.mean() - 0.02 / 252) / window.std() * np.sqrt(252)
+            np.testing.assert_allclose(result.iloc[t], expected, atol=1e-10)
+            np.testing.assert_allclose(gs_sharpe_wrapper(close.iloc[: t + 1]).iloc[-1], expected)
 
     def test_gs_var_with_insufficient_data(self):
         """GS VaR should handle insufficient data."""
         close = pd.Series([100.0, 101.0])  # Only 2 data points
         result = gs_var_wrapper(close)
-        assert result.iloc[0] == 0.0
+        assert result.index.equals(close.index)
+        assert result.isna().all()
 
     def test_gs_es_with_insufficient_data(self):
         """GS ES should handle insufficient data."""
         close = pd.Series([100.0, 101.0])  # Only 2 data points
         result = gs_es_wrapper(close)
-        assert result.iloc[0] == 0.0
+        assert result.index.equals(close.index)
+        assert result.isna().all()
+
+
+    def test_tail_risk_uses_only_available_returns(self):
+        close = pd.Series(np.exp(np.random.default_rng(42).normal(0, 0.01, 100).cumsum()))
+        var = gs_var_wrapper(close)
+        es = gs_es_wrapper(close)
+        for t in (60, 75, 99):
+            window = close.iloc[t - 60 : t + 1].pct_change(fill_method=None).dropna()
+            expected_var = -window.quantile(0.05)
+            expected_es = -window.nsmallest(3).mean()
+            np.testing.assert_allclose(var.iloc[t], expected_var)
+            np.testing.assert_allclose(es.iloc[t], expected_es)
+            np.testing.assert_allclose(gs_var_wrapper(close.iloc[: t + 1]).iloc[-1], expected_var)
+            np.testing.assert_allclose(gs_es_wrapper(close.iloc[: t + 1]).iloc[-1], expected_es)
 
 
 class TestQlibFactorFixes:
