@@ -183,8 +183,7 @@ def gs_drawdown_duration_rolling_wrapper(close: pd.Series, window: int = 120) ->
         for v in dd:
             if v < 0:
                 cur += 1
-                if cur > best:
-                    best = cur
+                best = max(best, cur)
             else:
                 cur = 0
         return float(best)
@@ -215,16 +214,14 @@ def gs_average_recovery_time_rolling_wrapper(close: pd.Series, window: int = 120
         start_i = 0
         peak = arr[0]
         for i, px in enumerate(arr):
-            if px > peak:
-                peak = px
+            peak = max(peak, px)
             if px < peak:
                 if not in_dd:
                     in_dd = True
                     start_i = i
-            else:
-                if in_dd:
-                    rec.append(i - start_i)
-                    in_dd = False
+            elif in_dd:
+                rec.append(i - start_i)
+                in_dd = False
         return float(np.mean(rec)) if rec else 0.0
     return close.rolling(window=window, min_periods=min(20, window)).apply(_avg_rec, raw=True)
 

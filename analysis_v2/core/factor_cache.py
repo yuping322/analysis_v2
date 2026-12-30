@@ -22,7 +22,7 @@ import logging
 import time
 from collections import OrderedDict
 from pathlib import Path
-from typing import Literal, overload
+from typing import TYPE_CHECKING, Literal, TypedDict, overload
 
 import numpy as np
 import pandas as pd
@@ -33,6 +33,9 @@ from analysis_v2.core.data_quality_constants import (
     MIN_SYMBOLS_PER_DATE,
     MIN_UNIQUE_RETURN_PER_DATE,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # 常用因子名别名 (不依赖 FactorRegistry, 避免循环导入)
 _FACTOR_ALIASES: dict[str, str] = {
@@ -47,12 +50,30 @@ _FACTOR_ALIASES: dict[str, str] = {
 logger = logging.getLogger(__name__)
 
 
+class _DateRange(TypedDict):
+    first_date: str
+    last_date: str
+    n_dates: int
+
+
 class FactorCache:
     """统一因子缓存读取入口，从 data_cache/factors/ 读取 Parquet 因子面板。
 
     所有分析层（评估/挖掘/ML/脚本）统一走这个入口。
     返回格式：DataFrame(date × symbol)。
     """
+
+    # Registered by the data layer. Resolve the active source on each call so
+    # temporary and thread-local overrides also apply to existing cache objects.
+    _source_getter: Callable[[], object] | None = None
+
+    @classmethod
+    def set_source_getter(cls, getter: Callable[[], object]) -> None:
+        cls._source_getter = staticmethod(getter)
+
+    @classmethod
+    def _current_source(cls) -> object | None:
+        return cls._source_getter() if cls._source_getter is not None else None
 
     def __init__(
         self,
@@ -462,7 +483,7 @@ class FactorCache:
         self,
         start: str,
         end: str,
-    ) -> dict[str, dict]:
+    ) -> dict[str, _DateRange]:
         """列出日期范围内每个因子的 first_date / last_date / n_dates。
 
         轻量扫描：只读 parquet schema（列名），不加载任何数据。
@@ -473,7 +494,7 @@ class FactorCache:
         if not date_dirs:
             return {}
 
-        records: dict[str, dict[str, str | int]] = {}
+        records: dict[str, _DateRange] = {}
         for d in date_dirs:
             ds = d.name  # date dir name (YYYY-MM-DD)
             for fp in sorted(d.glob("factors_*.parquet")):
@@ -491,11 +512,9 @@ class FactorCache:
                                 "n_dates": 1,
                             }
                         else:
-                            if ds < rec["first_date"]:  # type: ignore[operator]
-                                rec["first_date"] = ds
-                            if ds > rec["last_date"]:  # type: ignore[operator]
-                                rec["last_date"] = ds
-                            rec["n_dates"] = int(rec["n_dates"]) + 1
+                            rec["first_date"] = min(rec["first_date"], ds)
+                            rec["last_date"] = max(rec["last_date"], ds)
+                            rec["n_dates"] += 1
                 except Exception:
                     continue
             # Also scan consolidated_v3 files for additional factor columns
@@ -520,11 +539,9 @@ class FactorCache:
                                 "n_dates": 1,
                             }
                         else:
-                            if ds < rec["first_date"]:  # type: ignore[operator]
-                                rec["first_date"] = ds
-                            if ds > rec["last_date"]:  # type: ignore[operator]
-                                rec["last_date"] = ds
-                            rec["n_dates"] = int(rec["n_dates"]) + 1
+                            rec["first_date"] = min(rec["first_date"], ds)
+                            rec["last_date"] = max(rec["last_date"], ds)
+                            rec["n_dates"] += 1
                 except Exception:
                     continue
         return records
@@ -704,14 +721,13 @@ class FactorCache:
         base = self._cache_dir / "market_data" / "daily" / "stock_daily"
         if not base.exists():
             try:
-                from analysis_v2.data.context import DataSourceContext
-                ds = DataSourceContext.get_data_source()
+                ds = self._current_source()
                 if ds is not None and hasattr(ds, "get_market_panels"):
                     res = ds.get_market_panels(start=start, end=end, columns=columns)
                     if isinstance(res, dict) and len(res) > 0:
                         return res
             except Exception:
-                pass
+                logger.debug("Market fallback failed", exc_info=True)
             logger.warning("Market data not found at %s", base)
             return {}
 
@@ -744,7 +760,7 @@ class FactorCache:
                 continue
             for fp in pdir.glob("*.parquet"):
                 try:
-                    need = list(set([*columns, "symbol"]))
+                    need = list({*columns, "symbol"})
                     try:
                         df = pd.read_parquet(fp, columns=[*need, "adjust"])
                     except Exception:
@@ -790,10 +806,7 @@ class FactorCache:
             )
             panel = panel.apply(pd.to_numeric, errors="coerce").sort_index()
             # 低质量日期过滤
-            bad = []
-            for dt in panel.index:
-                if panel.loc[dt].notna().sum() < min_symbols:
-                    bad.append(dt)
+            bad = [dt for dt in panel.index if panel.loc[dt].notna().sum() < min_symbols]
             if bad:
                 panel = panel.drop(index=bad)
             panels[col] = panel
@@ -861,8 +874,7 @@ class FactorCache:
 
         # ── Fallback: 从当前 DataSourceContext 获取（解除对本地 data_cache 硬编码路径的依赖）──
         try:
-            from analysis_v2.data.context import DataSourceContext
-            ds = DataSourceContext.get_data_source()
+            ds = self._current_source()
             if ds is not None and hasattr(ds, "get_meta_panel"):
                 res = ds.get_meta_panel(
                     table,
@@ -875,7 +887,7 @@ class FactorCache:
                 if isinstance(res, pd.DataFrame) and not res.empty:
                     return res
         except Exception:
-            pass
+            logger.debug("Metadata fallback failed", exc_info=True)
 
         logger.warning(
             "Meta table '%s' not found at %s or %s", table, meta_base, daily_base
@@ -1387,7 +1399,7 @@ class FactorCache:
         for i in range(len(all_dates) - 1):
             curr_dt, next_dt = all_dates[i], all_dates[i + 1]
             n_match = n_check = 0
-            for _fname, panel in panels.items():
+            for panel in panels.values():
                 if curr_dt not in panel.index or next_dt not in panel.index:
                     continue
                 n_check += 1

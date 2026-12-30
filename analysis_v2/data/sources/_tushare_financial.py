@@ -246,28 +246,27 @@ def _fetch_disclosure_date(
                 raw = raw[raw["end_date"].astype(str) >= ts_start]
             if ts_end:
                 raw = raw[raw["end_date"].astype(str) <= ts_end]
+    elif ts_start or ts_end:
+        y0 = int((ts_start or ts_end)[:4])
+        y1 = int((ts_end or ts_start)[:4])
+        periods = [
+            f"{y}{md}"
+            for y in range(y0, y1 + 1)
+            for md in ("0331", "0630", "0930", "1231")
+        ]
+        if ts_start:
+            periods = [p for p in periods if p >= ts_start]
+        if ts_end:
+            periods = [p for p in periods if p <= ts_end]
+        frames = []
+        for p in periods:
+            r = pro.disclosure_date(end_date=p)
+            if r is not None and not r.empty:
+                frames.append(r)
+        raw = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
     else:
-        if ts_start or ts_end:
-            y0 = int((ts_start or ts_end)[:4])
-            y1 = int((ts_end or ts_start)[:4])
-            periods = [
-                f"{y}{md}"
-                for y in range(y0, y1 + 1)
-                for md in ("0331", "0630", "0930", "1231")
-            ]
-            if ts_start:
-                periods = [p for p in periods if p >= ts_start]
-            if ts_end:
-                periods = [p for p in periods if p <= ts_end]
-            frames = []
-            for p in periods:
-                r = pro.disclosure_date(end_date=p)
-                if r is not None and not r.empty:
-                    frames.append(r)
-            raw = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-        else:
-            r = pro.disclosure_date()
-            raw = r if r is not None and not r.empty else pd.DataFrame()
+        r = pro.disclosure_date()
+        raw = r if r is not None and not r.empty else pd.DataFrame()
     if raw.empty:
         return pd.DataFrame(columns=_DISCLOSURE_DATE_COLUMNS)
     df = raw.rename(

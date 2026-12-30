@@ -9,13 +9,13 @@ Aggregates commands from:
 
 from __future__ import annotations
 
-from analysis_v2.core.config import MARKET_DATA_DIR
-
 import argparse
 import json
 import logging
 import sys
 from typing import Any
+
+from analysis_v2.core.config import MARKET_DATA_DIR
 
 logger = logging.getLogger(__name__)
 

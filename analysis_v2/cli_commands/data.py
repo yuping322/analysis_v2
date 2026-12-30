@@ -869,6 +869,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
     if table_name == "news_sources":
         import json
         from pathlib import Path
+
         import pandas as pd
 
         src_file = Path(__file__).resolve().parents[1] / "data" / "news" / "sources.json"
@@ -896,6 +897,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
 
     if table_name == "news_raw":
         import hashlib
+
         import pandas as pd
 
         now_ts = pd.Timestamp.utcnow().tz_localize(None)
@@ -916,7 +918,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
                 content = str(r.get("content") or title).strip()
                 if not title and not content:
                     continue
-                h = hashlib.sha256(f"{date}|{title}|{content[:200]}".encode("utf-8")).hexdigest()[:32]
+                h = hashlib.sha256(f"{date}|{title}|{content[:200]}".encode()).hexdigest()[:32]
                 rows.append(
                     {
                         "date": date,
@@ -944,7 +946,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
                         if not title and not content:
                             continue
                         pub_d = str(r.get("发布日期") or date)
-                        h = hashlib.sha256(f"{pub_d}|{title}|{content[:200]}".encode("utf-8")).hexdigest()[:32]
+                        h = hashlib.sha256(f"{pub_d}|{title}|{content[:200]}".encode()).hexdigest()[:32]
                         rows.append(
                             {
                                 "date": date,
@@ -969,6 +971,7 @@ def _run_local_aggregate(table_name: str, date: str, manager: Any) -> int:
 
     if table_name == "news_sentiment_daily":
         import pandas as pd
+
         from analysis_v2.data.news.sentiment_scorer import score_sentiment
 
         scored_rows = []

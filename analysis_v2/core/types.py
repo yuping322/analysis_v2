@@ -888,7 +888,7 @@ class CompilationResult:
 class BacktestEngine(ABC):
     @abstractmethod
     def run(
-        self, data: pd.DataFrame, factor: pd.Series | pd.DataFrame, **kwargs
+        self, data: pd.DataFrame, factor: pd.Series | pd.DataFrame, **kwargs: Any
     ) -> BacktestResult: ...
 
     @abstractmethod
@@ -901,7 +901,7 @@ class BacktestEngine(ABC):
 class FactorMiner(ABC):
     @abstractmethod
     def mine(
-        self, base_factors: list[str], data: pd.DataFrame, **kwargs
+        self, base_factors: list[str], data: pd.DataFrame, **kwargs: Any
     ) -> MiningResult: ...
 
     @abstractmethod
@@ -913,7 +913,7 @@ class FactorMiner(ABC):
 
 class FactorGenerator(ABC):
     @abstractmethod
-    def generate(self, base_factors: list[str], **kwargs) -> GenerationResult: ...
+    def generate(self, base_factors: list[str], **kwargs: Any) -> GenerationResult: ...
 
     @abstractmethod
     def get_expressions(self) -> list[str]: ...
@@ -931,8 +931,8 @@ class FormulaCompiler(ABC):
 
 
 class StrategyProtocol(Protocol):
-    def generate_signals(self, factor: pd.Series, **kwargs) -> pd.Series: ...
-    def get_weights(self, signals: pd.Series, **kwargs) -> pd.Series: ...
+    def generate_signals(self, factor: pd.Series, **kwargs: Any) -> pd.Series: ...
+    def get_weights(self, signals: pd.Series, **kwargs: Any) -> pd.Series: ...
 
 
 class DataSourceProtocol(Protocol):

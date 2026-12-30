@@ -725,7 +725,7 @@ class AShareBuyExecutionPolicy:
             per_symbol_rows.append(
                 {
                     "symbol": sym,
-                    "n_days": int(len(b_df)),
+                    "n_days": len(b_df),
                     "policy_buy_saved_bps": buy_mean,
                     "policy_buy_median_bps": buy_med,
                     "policy_buy_win_rate": buy_win,
@@ -759,8 +759,8 @@ class AShareBuyExecutionPolicy:
 
         return {
             "n_symbols": len(data_by_symbol),
-            "n_buy_orders": int(len(all_buy)),
-            "n_sell_orders": int(len(all_sell)),
+            "n_buy_orders": len(all_buy),
+            "n_sell_orders": len(all_sell),
             "policy_buy_mean_saved_bps": buy_mean_bps,
             "policy_buy_median_saved_bps": buy_median_bps,
             "policy_buy_win_rate": buy_win_rate,

@@ -12,8 +12,6 @@ Subcommands:
 
 from __future__ import annotations
 
-from analysis_v2.core.config import MARKET_DATA_DIR
-
 import argparse
 import json
 import logging
@@ -25,7 +23,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from analysis_v2.core.config import TEMP_BETA_DIR, TEMP_HSN300_INDUSTRY
+from analysis_v2.core.config import MARKET_DATA_DIR, TEMP_BETA_DIR, TEMP_HSN300_INDUSTRY
 from analysis_v2.core.run_context import get_run_context
 
 logger = logging.getLogger(__name__)

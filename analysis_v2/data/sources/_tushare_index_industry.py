@@ -641,6 +641,7 @@ def _fetch_theme_stock(
 ) -> pd.DataFrame:
     """主题-成分股映射（优先本地 concept_members + Tushare ths_member 补充）。"""
     import pandas as pd
+
     from analysis_v2.data.concept_loader import load_concept_board_mapping
 
     cols = ["theme_name", "symbol", "weight"]

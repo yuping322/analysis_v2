@@ -13,7 +13,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, overload
 
 import pandas as pd
 
@@ -31,6 +31,12 @@ from ._error import log_api_error
 class MockSourceBase:
     """`MockDataSource` 唯一的基类。"""
 
+    @overload
+    def _normalize_date(self, date: str) -> str: ...
+
+    @overload
+    def _normalize_date(self, date: None) -> None: ...
+
     def _normalize_date(self, date: str | None) -> str | None:
         """标准化日期格式：YYYY-MM-DD -> YYYYMMDD"""
         if date is None:
@@ -38,6 +44,12 @@ class MockSourceBase:
         if hasattr(date, "strftime"):
             return date.strftime("%Y%m%d")
         return tushare_date(date)
+
+    @overload
+    def _normalize_symbol(self, symbol: str) -> str: ...
+
+    @overload
+    def _normalize_symbol(self, symbol: None) -> None: ...
 
     def _normalize_symbol(self, symbol: str | None) -> str | None:
         """把任意常见 symbol 形态归一为本源 native 形态（6 位纯数字代码）。

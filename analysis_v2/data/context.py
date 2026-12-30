@@ -41,6 +41,8 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
+from analysis_v2.core.factor_cache import FactorCache
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -283,3 +285,4 @@ def _default_session_factory_impl() -> tuple[AbstractDataSource | View, list[str
 
 # 自动初始化默认工厂
 DataSourceContext.set_session_factory(_default_session_factory_impl)
+FactorCache.set_source_getter(DataSourceContext.get_data_source)

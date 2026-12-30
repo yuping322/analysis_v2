@@ -155,7 +155,7 @@ def test_bridge_routes_pure_and_falls_back_for_legacy() -> None:
 
     def fake_legacy(names):
         legacy_called.extend(names)
-        return {n: panels["daily.close"] * 0.0 + 42.0 for n in names}
+        return dict.fromkeys(names, panels["daily.close"] * 0.0 + 42.0)
 
     res, stats = compute_factors_with_fallback(
         requested,
@@ -186,7 +186,7 @@ def test_compute_long_frame_with_fallback_routes_pure_and_handles_missing_inputs
 
     def fake_legacy(names):
         legacy_called.extend(names)
-        return {n: close_panel * 0.0 + 99.0 for n in names}
+        return dict.fromkeys(names, close_panel * 0.0 + 99.0)
 
     res, stats = compute_long_frame_with_fallback(
         requested,
@@ -213,7 +213,7 @@ def test_compute_long_frame_with_fallback_disabled_routes_100_percent_legacy() -
 
     def fake_legacy(names):
         legacy_called.extend(names)
-        return {n: close_panel * 0.0 + 7.0 for n in names}
+        return dict.fromkeys(names, close_panel * 0.0 + 7.0)
 
     res, stats = compute_long_frame_with_fallback(
         requested,

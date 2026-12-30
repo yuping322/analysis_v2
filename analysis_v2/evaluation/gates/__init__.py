@@ -33,16 +33,16 @@ from .cost_gate import CostGate as _COST
 from .cross_asset_gate import CrossAssetGate as _CASSET
 from .cross_pool_gate import CrossPoolGate as _CPOOL
 from .dsr_gate import DSRGate as _DSR
+from .execution_lag_gate import ExecutionLagGate as _EXECLAG
 from .fdr_gate import FDRGate as _FDR
 from .neutralized_ic_gate import NeutralizedICGate as _NEUTIC
 from .oos_gate import OOSGateWrapper as _OOSW
-from .execution_lag_gate import ExecutionLagGate as _EXECLAG
 from .pbo_gate import PBOGate as _PBO
 from .pit_truncation_gate import PITTruncationGate as _PIT
-from .redundancy_gate import RedundancyGate as _REDUND
 
 # ── 内置 wrapper ──
 from .quality_gate import QualityGateWrapper as _QGW
+from .redundancy_gate import RedundancyGate as _REDUND
 from .regime_gate import RegimeGate as _REGIME
 from .wq_gate import WQGate as _WQ
 
@@ -72,19 +72,19 @@ __all__ = [
     "CalendarGate",
     "CalibrationGate",
     "CostGate",
-    "ExecutionLagGate",
-    "PITTruncationGate",
-    "RedundancyGate",
     "CrossAssetGate",
     "CrossPoolGate",
     "DSRGate",
+    "ExecutionLagGate",
     "FDRGate",
     "Gate",
     "GateRegistry",
     "NeutralizedICGate",
     "OOSGateWrapper",
     "PBOGate",
+    "PITTruncationGate",
     "QualityGateWrapper",
+    "RedundancyGate",
     "RegimeGate",
     "WQGate",
     "register_gate",

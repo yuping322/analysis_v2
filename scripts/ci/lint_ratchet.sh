@@ -50,17 +50,17 @@ if [ ! -s "$out" ]; then
     exit 2
 fi
 
-echo "$tool: $count 条错误（基线 $baseline）"
+echo "$tool: $count 条错误（基线 ${baseline}）"
 
 if [ "$count" -gt "$baseline" ]; then
-    echo "::error::$tool 错误数从 $baseline 涨到 $count（+$((count - baseline))）。" \
+    echo "::error::$tool 错误数从 $baseline 涨到 ${count}（+$((count - baseline))）。" \
         "本次改动引入了新的 lint/type 错误，请修掉后再提交。"
     exit 1
 fi
 
 if [ "$count" -lt "$baseline" ]; then
-    echo "::notice::$tool 错误数已降到 $count（基线 $baseline，少了 $((baseline - count))）。" \
-        "请把 .github/workflows/ci.yml 里的基线调低到 $count，锁住这次进展。"
+    echo "::notice::$tool 错误数已降到 ${count}（基线 ${baseline}，少了 $((baseline - count))）。" \
+        "请把 .github/workflows/ci.yml 里的基线调低到 ${count}，锁住这次进展。"
 fi
 
 exit 0

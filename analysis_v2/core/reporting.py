@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 class ChartRenderer(Protocol):
     """图表渲染器协议 — 生成图表数据/HTML/图片"""
 
-    def render(self, data: Any, **kwargs) -> str:
+    def render(self, data: Any, **kwargs: Any) -> str:
         """渲染图表，返回 HTML/Base64 字符串"""
         ...
 
@@ -24,11 +24,11 @@ class ChartRenderer(Protocol):
 class PlottingContext(Protocol):
     """绘图上下文协议 — 提供全局绘图设置"""
 
-    def figure(self, **kwargs): ...
+    def figure(self, **kwargs: Any) -> object: ...
 
-    def savefig(self, path: str, **kwargs): ...
+    def savefig(self, path: str, **kwargs: Any) -> None: ...
 
-    def close(self): ...
+    def close(self) -> None: ...
 
 
 # ── 绘图函数协议 ──────────────────────────────────────────
@@ -39,7 +39,7 @@ class PlottingContext(Protocol):
 class ICChartRenderer(Protocol):
     """IC 时序图渲染器"""
 
-    def plot_ic_timeseries(self, ic_data: pd.DataFrame, **kwargs) -> str: ...
+    def plot_ic_timeseries(self, ic_data: pd.DataFrame, **kwargs: Any) -> str: ...
 
 
 class ReportGenerator(ABC):

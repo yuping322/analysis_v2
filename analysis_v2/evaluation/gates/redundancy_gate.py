@@ -86,8 +86,7 @@ class RedundancyGate(Gate):
             best_c = 0.0
             for cid, (rep_idx, rep_name, _) in enumerate(clusters, start=1):
                 c = abs(_pair_corr(ranked_panels[idx], ranked_panels[rep_idx]))
-                if c > best_c:
-                    best_c = c
+                best_c = max(best_c, c)
                 if c > self._max_corr and best_cid is None:
                     best_cid = cid
                     best_rep = rep_name

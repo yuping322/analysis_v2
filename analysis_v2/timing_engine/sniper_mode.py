@@ -113,7 +113,7 @@ class SniperConfig:
         return 0.0004 if self.asset_type.lower() == "etf" else 0.0015
 
     @classmethod
-    def etf_v3_pure_mr(cls, **overrides: Any) -> "SniperConfig":
+    def etf_v3_pure_mr(cls, **overrides: Any) -> SniperConfig:
         """6年回测验证的 ETF 纯恐慌均值回归狙击预设 (70.2%胜率, 仅7.3%持仓时间)。"""
         defaults: dict[str, Any] = dict(
             asset_type="etf",
@@ -130,7 +130,7 @@ class SniperConfig:
         return cls(**defaults)
 
     @classmethod
-    def etf_v3_panic(cls, **overrides: Any) -> "SniperConfig":
+    def etf_v3_panic(cls, **overrides: Any) -> SniperConfig:
         """6年回测验证的 ETF 3信号恐慌狙击预设 (6/6年全正收益)。"""
         defaults: dict[str, Any] = dict(
             asset_type="etf",
@@ -147,7 +147,7 @@ class SniperConfig:
         return cls(**defaults)
 
     @classmethod
-    def stock_v3_clean(cls, **overrides: Any) -> "SniperConfig":
+    def stock_v3_clean(cls, **overrides: Any) -> SniperConfig:
         """6年回测验证的个股净化狙击预设 (剔除cgo_overhang基本面价值陷阱)。"""
         defaults: dict[str, Any] = dict(
             asset_type="stock",
@@ -249,7 +249,7 @@ class SniperBacktestResult:
 
 def _a_share_limit_threshold(symbol: str) -> float:
     """A股/ETF涨跌停保守触发阈值（科创/创业板20%取19.5%，主板/常规ETF10%取9.5%）。"""
-    code = symbol.split(".")[0].lstrip("shszSHSZ")
+    code = symbol.split(".", maxsplit=1)[0].lstrip("shszSHSZ")
     if code.startswith(("300", "301", "688", "588", "159915")):
         return 0.195
     return 0.095

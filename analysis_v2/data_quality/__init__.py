@@ -13,7 +13,14 @@ from typing import Any
 
 import qdata.data_quality as _qdq
 from qdata.data_quality import *  # noqa: F403
-from qdata.quality import GateResult, QualityLedger, contract_gate, dataset_gate, publish_gate, raw_gate
+from qdata.quality import (
+    GateResult,
+    QualityLedger,
+    contract_gate,
+    dataset_gate,
+    publish_gate,
+    raw_gate,
+)
 
 _DELEGATED_SUBMODULES = (
     "_new_stack_shim",

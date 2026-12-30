@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 BACKTEST_DB = THEME_CACHE_DIR / "theme_backtest.duckdb"
 from analysis_v2.core.config import MARKET_DATA_DIR as _MARKET_DATA_DIR
+
 STOCK_DAILY_GLOB = str(_MARKET_DATA_DIR / "daily" / "stock_daily" / "**" / "*.parquet")
 
 

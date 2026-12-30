@@ -16,6 +16,7 @@ import time
 import uuid
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 import duckdb
 import pandas as pd
@@ -30,7 +31,7 @@ from ..store.normalize import compat_after_read, normalize_for_storage
 logger = logging.getLogger(__name__)
 
 
-def _escape_sql_str(s: str) -> str:
+def _escape_sql_str(s: str | Path) -> str:
     """Escape single quotes in a string for safe SQL interpolation."""
     return str(s).replace("'", "''")
 
@@ -1048,7 +1049,7 @@ class FactorStore:
             self._connections[tid] = conn
         return conn
 
-    def _close_connection(self):
+    def _close_connection(self) -> None:
         tid = threading.get_ident()
         conn = self._connections.pop(tid, None)
         if conn is not None:
@@ -1075,7 +1076,7 @@ class FactorStore:
             return "__index_level_0__"
         return columns[0] if columns else "index"
 
-    def close(self):
+    def close(self) -> None:
         """Close all DuckDB connections across all threads."""
         for tid, conn in list(self._connections.items()):
             try:
@@ -1086,15 +1087,15 @@ class FactorStore:
                 )
         self._connections.clear()
 
-    def __del__(self):
+    def __del__(self) -> None:
         try:
             self.close()
         except Exception as e:
             logger.debug("__del__: cleanup failed: %s", e)
 
-    def __enter__(self):
+    def __enter__(self) -> FactorStore:
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> Literal[False]:
         self.close()
         return False

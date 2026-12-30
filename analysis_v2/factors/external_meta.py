@@ -744,8 +744,9 @@ class CachedPanelFactor(FactorBase):
         end_date: str | None = None,
     ) -> pd.DataFrame:
         """缓存未命中时，对小写 talib_* 别名做实时 TA-Lib 面板计算。"""
-        from analysis_v2.data.context import DataSourceContext
         import numpy as np
+
+        from analysis_v2.data.context import DataSourceContext
 
         ds = DataSourceContext.get_data_source()
         if ds is None:

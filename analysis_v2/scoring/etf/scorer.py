@@ -57,7 +57,6 @@ class ETFEvaluator:
 
     def load_all_etfs(self) -> pd.DataFrame:
         """加载ETF列表并分类"""
-        from pathlib import Path
         from analysis_v2.core.config import MARKET_DATA_DIR
 
         try:
@@ -90,7 +89,6 @@ class ETFEvaluator:
         if code in self._hist_cache:
             return self._hist_cache[code]
 
-        from pathlib import Path
         from analysis_v2.core.config import MARKET_DATA_DIR
 
         root_path = MARKET_DATA_DIR / "daily" / "etf_hist"

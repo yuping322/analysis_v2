@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import warnings
-
 import numpy as np
 import pandas as pd
 from numpy.random import default_rng
@@ -31,9 +29,17 @@ def align_datetime_index(
 
 from quant_core.evaluation.ic import (
     cross_sectional_ic as _qc_cross_sectional_ic,
+)
+from quant_core.evaluation.ic import (
     ic_ir as _qc_ic_ir,
+)
+from quant_core.evaluation.ic import (
     ic_mean as _qc_ic_mean,
+)
+from quant_core.evaluation.ic import (
     ic_positive_ratio as _qc_ic_positive_ratio,
+)
+from quant_core.evaluation.ic import (
     ic_std as _qc_ic_std,
 )
 from quant_core.evaluation.significance import ic_significance as _qc_ic_significance

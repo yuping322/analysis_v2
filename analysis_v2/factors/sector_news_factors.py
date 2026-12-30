@@ -45,7 +45,6 @@ def _get_industry_df(date: str, level: str = "sw_l1") -> pd.DataFrame:
             _INDUSTRY_CACHE[k] = df
             return df
     # Final fallback: scan parquet directory for latest date
-    from pathlib import Path
 
     from analysis_v2.core.config import MARKET_DATA_DIR
 

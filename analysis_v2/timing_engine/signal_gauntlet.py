@@ -66,7 +66,7 @@ CORE_SIGNAL_POOL: tuple[str, ...] = (
 
 def _ensure_signals_registered() -> None:
     """Lazily import signal modules so SignalRegistry is populated."""
-    import analysis_v2.signals  # noqa: F401
+    import analysis_v2.signals
     import analysis_v2.signals.orthogonal_alpha  # noqa: F401
 
 
@@ -626,8 +626,7 @@ class SignalGauntlet:
                 "jaccard": jaccard,
                 "max": max(abs_pearson, jaccard),
             }
-            if jaccard > max_jaccard:
-                max_jaccard = jaccard
+            max_jaccard = max(max_jaccard, jaccard)
             if abs_pearson > max_pearson:
                 max_pearson = abs_pearson
                 most_corr_peer = peer_name

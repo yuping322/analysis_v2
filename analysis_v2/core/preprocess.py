@@ -10,6 +10,8 @@ from __future__ import annotations
 import pandas as pd
 from quant_core.factors import (
     cross_zscore as _qc_cross_zscore,
+)
+from quant_core.factors import (
     winsorize as _qc_winsorize,
 )
 
