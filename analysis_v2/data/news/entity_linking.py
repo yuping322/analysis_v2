@@ -670,9 +670,11 @@ def load_stock_dict_from_api() -> dict[str, str]:
         {股票名称: 标准代码} dict，约 5000+ 条
     """
     try:
-        import akshare as ak
+        from .._error import call_akshare_in_subprocess
 
-        df = ak.stock_info_a_code_name()
+        # The upstream BSE POST has no network timeout. Bound the entire
+        # lookup so one stalled request cannot hold the shared dictionary lock.
+        df = call_akshare_in_subprocess("stock_info_a_code_name", timeout=20.0)
         if (
             df is None
             or df.empty

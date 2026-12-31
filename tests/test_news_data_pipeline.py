@@ -36,6 +36,31 @@ class TestEntityLinking:
         assert "600519.XSHG" in _COMBINED_DICT.values()
         assert "贵州茅台" in _COMBINED_DICT
 
+    def test_api_timeout_preserves_cache_and_aliases(self, monkeypatch):
+        from analysis_v2.data.news import entity_linking
+
+        monkeypatch.setattr(entity_linking, "_DYNAMIC_DICT", None)
+        cached = {"贵州茅台": "600519.XSHG", "测试公司": "000001.XSHE"}
+        monkeypatch.setattr(entity_linking, "load_stock_dict_from_cache", lambda: cached)
+        # The bounded API helper returns None when its subprocess expires.
+        with patch("analysis_v2.data._error.call_akshare_in_subprocess", return_value=None) as fetch:
+            combined = entity_linking._get_combined_dict()
+
+        fetch.assert_called_once_with("stock_info_a_code_name", timeout=20.0)
+        assert combined["测试公司"] == "000001.XSHE"
+        assert combined["迪王"] == "002594.XSHE"
+        assert len(combined) > 500
+
+    def test_api_result_preserves_exchange_codes(self):
+        from analysis_v2.data.news.entity_linking import load_stock_dict_from_api
+
+        data = pd.DataFrame({"name": ["贵州茅台", "宁德时代"], "code": ["600519", "300750"]})
+        with patch("analysis_v2.data._error.call_akshare_in_subprocess", return_value=data):
+            assert load_stock_dict_from_api() == {
+                "贵州茅台": "600519.XSHG",
+                "宁德时代": "300750.XSHE",
+            }
+
     def test_stock_name_to_code_full_name(self):
         codes = stock_name_to_code("贵州茅台业绩超预期")
         assert "600519.XSHG" in codes

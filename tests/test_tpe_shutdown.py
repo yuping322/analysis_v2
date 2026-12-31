@@ -162,12 +162,13 @@ class TestComputeFactorsBatchTimeout:
     def test_shutdown_called_with_wait_false(self, _timeout_test_factors):
         from analysis_v2.factors.base import FactorRegistry
 
-        original_shutdown = ThreadPoolExecutor.shutdown
         shutdown_kwargs_list: list[dict] = []
 
-        def _tracking_shutdown(self, *args, **kwargs):
-            shutdown_kwargs_list.append(kwargs)
-            return original_shutdown(self, *args, **kwargs)
+        # Other data workers may shut down their own pools while this test runs.
+        class TrackingExecutor(ThreadPoolExecutor):
+            def shutdown(self, *args, **kwargs):
+                shutdown_kwargs_list.append(kwargs)
+                return super().shutdown(*args, **kwargs)
 
         call_count = [0]
 
@@ -181,7 +182,7 @@ class TestComputeFactorsBatchTimeout:
 
         with (
             patch("concurrent.futures.wait", _mock_wait),
-            patch.object(ThreadPoolExecutor, "shutdown", _tracking_shutdown),
+            patch("analysis_v2.factors.base.ThreadPoolExecutor", TrackingExecutor),
             patch.object(
                 DataSourceContext, "get_data_source", return_value=MagicMock()
             ),
@@ -408,15 +409,14 @@ class TestPerSymbolTimeout:
 
         shutdown_calls: list[tuple[bool, bool]] = []
 
-        original_shutdown = ThreadPoolExecutor.shutdown
-
-        def _track_shutdown(self, wait=True, cancel_futures=False):
-            shutdown_calls.append((wait, cancel_futures))
-            return original_shutdown(self, wait=wait, cancel_futures=cancel_futures)
+        class TrackingExecutor(ThreadPoolExecutor):
+            def shutdown(self, wait=True, cancel_futures=False):
+                shutdown_calls.append((wait, cancel_futures))
+                return super().shutdown(wait=wait, cancel_futures=cancel_futures)
 
         with (
             patch("concurrent.futures.wait", _mock_wait),
-            patch.object(ThreadPoolExecutor, "shutdown", _track_shutdown),
+            patch("analysis_v2.factors.base.ThreadPoolExecutor", TrackingExecutor),
             patch.object(
                 DataSourceContext, "get_data_source", return_value=MagicMock()
             ),
