@@ -82,7 +82,8 @@ def enforce_min_holdings(
         row = out.loc[date]
         # Use the portfolio builder's material-position cutoff. Solver dust
         # below 1e-8 must not consume a required holding.
-        held_mask = row.fillna(0.0).abs() > 1e-8
+        magnitudes = row.fillna(0.0).abs()
+        held_mask = magnitudes > 1e-8
         held_symbols = row.index[held_mask]
 
         if len(held_symbols) >= cfg.min_holdings:
@@ -112,7 +113,10 @@ def enforce_min_holdings(
             # Preserve existing relative weights & total invested exposure even if
             # fewer than n_needed candidates are available (use n_added = len(picks)).
             n_added = len(picks)
-            total_exp = float(row.sum()) if len(held_symbols) > 0 else 1.0
+            # Preserve the original empty-row policy independently of the
+            # counting cutoff: a small allocation must never become 100%.
+            allocated = magnitudes > 1e-12
+            total_exp = float(row[allocated].sum()) if allocated.any() else 1.0
             denom_k = float(len(held_symbols) + n_added)
             fill_share = total_exp * (n_added / denom_k) if denom_k > 0 else 0.0
             kept_exp = float(row[held_symbols].sum())

@@ -54,6 +54,28 @@ def test_dilute_pads_to_min_and_row_sum_one():
         assert row_sum == pytest.approx(1.0, abs=1e-9)
 
 
+def test_dilute_residual_exposure_does_not_become_fully_invested():
+    """Dust alone is still an existing allocation, not an uninitialized row."""
+    weights = pd.DataFrame([[4e-9, np.nan, 0.0, 0.0]], columns=list("ABCD"))
+    result = enforce_min_holdings(
+        weights, weights.columns, MinHoldingsConfig(min_holdings=3)
+    )
+    assert float(result.iloc[0].sum()) == pytest.approx(4e-9, abs=1e-16)
+    assert (result.iloc[0] >= 0.0).all()
+
+
+def test_dilute_ignores_dust_for_count_but_keeps_partial_exposure():
+    """A solver residual cannot fill a slot or alter the target invested sum."""
+    weights = pd.DataFrame([[0.24, 0.16, 1e-9, 0.0]], columns=list("ABCD"))
+    result = enforce_min_holdings(
+        weights, weights.columns, MinHoldingsConfig(min_holdings=4)
+    )
+    row = result.iloc[0]
+    assert int((row.abs() > 1e-8).sum()) == 4
+    assert float(row.sum()) == pytest.approx(0.400000001, abs=1e-14)
+    assert row["A"] / row["B"] == pytest.approx(1.5)
+
+
 def test_dilute_equal_weights_across_K():
     """Dilute spreads weight equally across K = min_holdings slots."""
     w, close = _toy_weights(top_n=5)
