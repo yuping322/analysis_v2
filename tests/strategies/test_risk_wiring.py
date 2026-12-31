@@ -229,17 +229,27 @@ def test_risk_aware_strategy_apply_cash_no_op_when_none() -> None:
 
 
 def test_risk_aware_strategy_apply_cash_pre_multiplies() -> None:
-    """cash_allocator=ContinuousCashAllocator(0.5): row sum * regime。"""
+    """A regime below the permitted exposure scales every weight."""
     weights = _make_weights(n_dates=3, n_symbols=2)
     inner = _mock_strategy(weights)
-    pipeline = build_risk_pipeline(_meta({"risk": {"cash": {"min_cash_ratio": 0.5}}}))
+    pipeline = build_risk_pipeline(_meta({"risk": {"cash": {"min_cash_ratio": 0.3}}}))
     s = RiskAwareStrategy(inner=inner, pipeline=pipeline, meta=_meta())
-    # regime=0.6 → exposure=max(0.5, 0.6)=0.6 → row sum * 0.6
+    # A 30% cash floor permits up to 70% exposure.
     regime = pd.Series(0.6, index=weights.index)
     out = s.apply_cash(weights, regime)
     expected_sums = weights.sum(axis=1) * 0.6
     actual_sums = out.sum(axis=1)
     pd.testing.assert_series_equal(actual_sums, expected_sums, check_names=False)
+
+
+def test_risk_aware_strategy_apply_cash_enforces_minimum_cash() -> None:
+    """The wrapper must preserve the allocator's cash floor on every date."""
+    weights = _make_weights(n_dates=3, n_symbols=2)
+    pipeline = build_risk_pipeline(_meta({"risk": {"cash": {"min_cash_ratio": 0.5}}}))
+    strategy = RiskAwareStrategy(inner=_mock_strategy(weights), pipeline=pipeline, meta=_meta())
+    regime = pd.Series([0.2, 0.6, 1.0], index=weights.index)
+    expected = weights.mul(pd.Series([0.2, 0.5, 0.5], index=weights.index), axis=0)
+    pd.testing.assert_frame_equal(strategy.apply_cash(weights, regime), expected)
 
 
 def test_risk_aware_strategy_check_deployment_uses_oos_gate() -> None:

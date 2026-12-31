@@ -79,8 +79,8 @@ def _factorbase_formulas(close, amount, volume):
     fb_dim = pd.DataFrame(
         {
             "dp": _simple_robust_zscore(dp_ffill),
-            "dqr": _simple_robust_zscore(fb_quality.ffill().fillna(0)),
-            "dps": _simple_robust_zscore(fb_stability.ffill().fillna(0)),
+            "dqr": _simple_robust_zscore(fb_quality.ffill()),
+            "dps": _simple_robust_zscore(fb_stability.ffill()),
         }
     ).mean(axis=1, skipna=True)
 
@@ -90,9 +90,9 @@ def _factorbase_formulas(close, amount, volume):
     # 6. defense_accrual_proxy: price_rank - vol_rank
     mom_20 = close.pct_change(20, fill_method=None)
     vol_ma20 = volume.rolling(20).mean()
-    fb_accrual = mom_20.rank(pct=True) - (volume / vol_ma20.replace(0, np.nan)).rank(
-        pct=True
-    )
+    fb_accrual = mom_20.rolling(120, min_periods=20).rank(pct=True) - (
+        volume / vol_ma20.replace(0, np.nan)
+    ).rolling(120, min_periods=20).rank(pct=True)
 
     return {
         "defense_profitability": fb_profit,
@@ -150,8 +150,7 @@ class TestFormulaAlignment:
             va = a.loc[common].values
             vb = b.loc[common].values
             mask = ~(np.isnan(va) | np.isnan(vb))
-            if mask.sum() < 10:
-                continue
+            assert mask.sum() >= 10, f"{name}: not enough comparable dates"
             max_diff = float(np.max(np.abs(va[mask] - vb[mask])))
             assert max_diff < 1e-10, (
                 f"{name}: FactorBase vs compute script max_diff={max_diff:.2e}"
@@ -205,6 +204,7 @@ class TestPointInTime:
             "defense_profitability",
             "defense_quality_raw",
             "defense_price_stability",
+            "dim_quality",
             "liquidity_amihud",
             "defense_accrual_proxy",
         ],
@@ -213,22 +213,6 @@ class TestPointInTime:
         self, factor_name, synthetic_close, synthetic_amount, synthetic_volume
     ):
         """Truncate future data → factor at t must be identical."""
-        # defense_accrual_proxy uses .rank(pct=True) which depends on the total
-        # number of non-NaN values, so PIT invariance doesn't apply by construction.
-        skip_full_series_normalization = [
-            "defense_accrual_proxy",
-            "defense_quality_raw",
-            "defense_price_stability",
-        ]
-        if factor_name in skip_full_series_normalization:
-            reason = "uses full-series normalization (rank/zscore), PIT not applicable by design"
-            if (
-                factor_name == "defense_quality_raw"
-                or factor_name == "defense_price_stability"
-            ):
-                reason = f"{factor_name}: uses _simple_robust_zscore() full-series normalization, PIT not applicable"
-            pytest.skip(reason)
-
         n = len(synthetic_close)
         cutoff = n // 2
 
@@ -247,6 +231,13 @@ class TestPointInTime:
         fb_t = _factorbase_formulas(close_t, amount_t, volume_t)
         fb_trunc = fb_t[factor_name]
 
+        actual = _compute_script_formulas(synthetic_close, synthetic_amount, synthetic_volume)
+        truncated = _compute_script_formulas(close_t, amount_t, volume_t)
+        pd.testing.assert_series_equal(
+            actual[factor_name].iloc[: cutoff + 1],
+            truncated[factor_name].iloc[: cutoff + 1],
+            check_exact=True,
+        )
         # Compare at cutoff
         dt = synthetic_close.index[cutoff]
         val_full = fb_full.loc[dt]

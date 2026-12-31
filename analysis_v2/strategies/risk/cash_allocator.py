@@ -36,7 +36,7 @@ class CashAllocator(ABC):
 
 @dataclass
 class ContinuousCashAllocator(CashAllocator):
-    """Linear mapping: exposure = clamp(regime_signal, min_cash_ratio, 1).
+    """Linear mapping: exposure = clamp(regime_signal, 0, 1 - min_cash_ratio).
 
     This is the default. regime_score=0.8 → exposure=0.8, leaving 20% cash.
     """

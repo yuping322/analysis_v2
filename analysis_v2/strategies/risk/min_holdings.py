@@ -80,7 +80,9 @@ def enforce_min_holdings(
 
     for date in out.index:
         row = out.loc[date]
-        held_mask = row.fillna(0.0).abs() > 1e-12
+        # Use the portfolio builder's material-position cutoff. Solver dust
+        # below 1e-8 must not consume a required holding.
+        held_mask = row.fillna(0.0).abs() > 1e-8
         held_symbols = row.index[held_mask]
 
         if len(held_symbols) >= cfg.min_holdings:
@@ -110,10 +112,11 @@ def enforce_min_holdings(
             # Preserve existing relative weights & total invested exposure even if
             # fewer than n_needed candidates are available (use n_added = len(picks)).
             n_added = len(picks)
-            total_exp = float(row[held_symbols].sum()) if len(held_symbols) > 0 else 1.0
+            total_exp = float(row.sum()) if len(held_symbols) > 0 else 1.0
             denom_k = float(len(held_symbols) + n_added)
             fill_share = total_exp * (n_added / denom_k) if denom_k > 0 else 0.0
-            keep_scale = (total_exp - fill_share) / total_exp if total_exp > 1e-12 else 0.0
+            kept_exp = float(row[held_symbols].sum())
+            keep_scale = (total_exp - fill_share) / kept_exp if kept_exp > 1e-12 else 0.0
             per_pick = fill_share / float(n_added) if n_added > 0 else 0.0
             keep = set(held_symbols) | set(picks)
             for sym in held_symbols:

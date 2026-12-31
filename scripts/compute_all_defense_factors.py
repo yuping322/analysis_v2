@@ -31,22 +31,18 @@ FACTOR_COLS = [
     "defense_accrual_proxy",
     "flow_net_mom_20",
 ]
-WARMUP_DAYS = 130  # enough for 60-day vol rolling + 20-day profit + padding
+WARMUP_DAYS = 850  # 60 sessions of volatility plus two nested rolling MAD scores
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 
 
 def robust_zscore_series(s: pd.Series) -> pd.Series:
-    """MAD-based robust z-score (uncapped, no centering).
-
-    Matches _simple_robust_zscore from analysis_v2/factors/strategy_a.py.
-    """
+    """Match the rolling MAD calculation used by strategy_a at each date."""
     s = s.astype(float)
-    med = s.median()
-    mad = (s - med).abs().median() * 1.4826
-    if mad == 0 or np.isnan(mad):
-        return (s - med) / (s.std() + 1e-12)
-    return (s - med) / (mad + 1e-12)
+    median = s.rolling(120, min_periods=20).median()
+    mad = (s - median).abs().rolling(120, min_periods=20).median() * 1.4826
+    std = s.rolling(120, min_periods=20).std()
+    return (s - median) / (mad.where(mad > 1e-12, std) + 1e-12)
 
 
 def load_panel(start_date, end_date):
@@ -150,8 +146,8 @@ def compute_factors_per_symbol(grp: pd.DataFrame) -> pd.DataFrame:
     dim_q = pd.DataFrame(
         {
             "dp": robust_zscore_series(dp.ffill().fillna(0)),
-            "dqr": robust_zscore_series(dqr.ffill().fillna(0)),
-            "dps": robust_zscore_series(dps.ffill().fillna(0)),
+            "dqr": robust_zscore_series(dqr.ffill()),
+            "dps": robust_zscore_series(dps.ffill()),
         }
     ).mean(axis=1, skipna=True)
 
@@ -159,10 +155,10 @@ def compute_factors_per_symbol(grp: pd.DataFrame) -> pd.DataFrame:
     ret_abs = close.pct_change().abs()
     safe_amt = amount.replace(0, np.nan)
     liq = ret_abs / safe_amt * 1e8
-    mom_20 = close.pct_change(20)
+    mom_20 = close.pct_change(20, fill_method=None)
     vol_ma20 = vol.rolling(20).mean()
-    price_rank = mom_20.rank(pct=True)
-    vol_rank = (vol / vol_ma20.replace(0, np.nan)).rank(pct=True)
+    price_rank = mom_20.rolling(120, min_periods=20).rank(pct=True)
+    vol_rank = (vol / vol_ma20.replace(0, np.nan)).rolling(120, min_periods=20).rank(pct=True)
     accrual = price_rank - vol_rank
 
     result = pd.DataFrame(
