@@ -31,6 +31,7 @@ _SLACK_FACTOR = 1.2
 
 
 @pytest.mark.slow
+@pytest.mark.process_benchmark
 def test_peak_memory_below_baseline(tmp_path) -> None:
     """整条 pipeline 的峰值内存不应超过基线 × 1.2。
 

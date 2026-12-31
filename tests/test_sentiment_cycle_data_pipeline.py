@@ -68,6 +68,7 @@ def _check_data_integrity(path: Path, required_cols: set[str]) -> dict:
 # ═══════════════════════════════════════════════════════════════════
 
 
+@pytest.mark.private_history
 class TestTushareLimitUpData:
     """Tushare 涨停池 Parquet 数据完整性检查。"""
 
@@ -86,7 +87,9 @@ class TestTushareLimitUpData:
     def test_file_exists(self):
         """Tushare 涨停池文件存在。"""
         assert self.LUP_PATH.exists(), f"File not found: {self.LUP_PATH}"
-        assert self.LUP_PATH.stat().st_size > 1000, "File too small (< 1KB)"
+        parts = list(self.LUP_PATH.glob("date=*/data.parquet"))
+        assert parts, "No Tushare daily partitions"
+        assert sum(part.stat().st_size for part in parts) > 1000, "Data too small (< 1KB)"
 
     def test_data_schema(self):
         """必须包含所有关键列。"""

@@ -144,6 +144,7 @@ def test_facade_error_semantics_raise_valueerror_not_sentinel():
 
 
 @pytest.mark.slow
+@pytest.mark.process_benchmark
 def test_screen_factors_throughput_benchmark():
     """500 factors x 500 symbols x 2 years must screen in under 5 minutes —
     this is the guard against the historical failure mode that broke the

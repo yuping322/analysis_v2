@@ -45,6 +45,7 @@ def _read_index_snapshot(date_str: str) -> dict[str, set[str]]:
     return result
 
 
+@pytest.mark.private_history
 class TestPITSnapshot:
     """验证快照 PIT 数据完整性。"""
 
@@ -61,6 +62,7 @@ class TestPITSnapshot:
         assert "000300.SH" in snap, "缺少 HS300"
 
 
+@pytest.mark.private_history
 class TestGetStockPoolPIT:
     """验证 get_stock_pool 返回的是当期成分股（PIT）。"""
 
@@ -68,7 +70,7 @@ class TestGetStockPoolPIT:
         not (
             __import__("pathlib")
             .Path(
-                "data_cache/market_data/snapshot/index_components/date=2017-12-31/data.parquet"
+                "data_cache/market_data/snapshot/index_components/date=2018-12-31/data.parquet"
             )
             .exists()
         ),
@@ -103,7 +105,7 @@ class TestGetStockPoolPIT:
         not (
             __import__("pathlib")
             .Path(
-                "data_cache/market_data/snapshot/index_components/date=2017-12-31/data.parquet"
+                "data_cache/market_data/snapshot/index_components/date=2018-12-31/data.parquet"
             )
             .exists()
         ),
@@ -200,6 +202,7 @@ class TestStockPoolEdgeCases:
         assert "ZZ500" in pools
         assert "ZZ800" in pools
 
+    @pytest.mark.private_history
     def test_symbol_market_suffix(self):
         """验证股票符号带正确市场后缀（SH/SZ）。"""
         syms = get_stock_pool("HS300", "2023-12-31")
@@ -208,6 +211,7 @@ class TestStockPoolEdgeCases:
             assert s.endswith(".SH") or s.endswith(".SZ"), f"符号 {s} 缺少市场后缀"
 
 
+@pytest.mark.private_history
 class TestStockPoolFilters:
     """过滤条件测试（EvalProtocol A1.1 前置验证）。"""
 

@@ -40,6 +40,7 @@ def adj_factor_partitions():
     return sorted(DDIR.glob("date=*"))
 
 
+@pytest.mark.private_history
 def test_all_partitions_use_uniform_schema(adj_factor_partitions):
     """All partitions must use the registered physical types:
       symbol: string, date: date32[day], adj_factor: double, _source: string.
@@ -74,6 +75,7 @@ def test_all_partitions_use_uniform_schema(adj_factor_partitions):
     assert not bad, f"{len(bad)} partition(s) with schema drift: {bad[:5]}"
 
 
+@pytest.mark.private_history
 def test_no_partition_has_duplicate_symbol_column(adj_factor_partitions):
     """Defensive: no partition may have symbol column appearing twice."""
     bad = []
@@ -107,6 +109,7 @@ def test_backfill_adj_factor_missing_script_uses_explicit_schema():
     assert "schema=schema" in text, "Table.from_pandas must pass schema=schema"
 
 
+@pytest.mark.private_history
 def test_target_dates_have_data():
     """The two backfilled dates (2026-07-20 / 07-21) must have data."""
     for date in ["2026-07-20", "2026-07-21"]:

@@ -164,6 +164,8 @@ addopts = "-v --tb=short --cov=analysis_v2 --cov-report=term-missing"
 markers = [
     "slow: marks tests as slow (deselect with '-m \"not slow\"')",
     "integration: marks tests as integration tests",
+    "private_history: requires historical market partitions outside the repository",
+    "process_benchmark: measure resource use in a dedicated interpreter",
     "smoke: marks tests as smoke tests (fast, run by default)",
     "migration: migration equivalence tests (factor compute vs evaluate)",
     "migration_ohlcv: migration tests for OHLCV input tier",
