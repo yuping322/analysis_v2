@@ -18,7 +18,7 @@ from ..cache.memory import DataCache
 from ..config import FILE_LOCK_TIMEOUT, TEMP_STAGING_DIR
 from ..lock import FileLock
 from .duckdb import DuckDBEngine
-from .parquet import AtomicWriter, PartitionManager
+from .parquet import AtomicWriter, PartitionManager, write_atomic_parquet
 from .quality_gate import enforce_quality_gate, enforce_row_count_guard
 
 logger = logging.getLogger(__name__)
@@ -133,6 +133,24 @@ class StoreManager:
         self._cache = DataCache(max_items=200, ttl_seconds=300)
 
     # ====== Write ======
+
+    @staticmethod
+    def export_panel(path: Path, data: pd.DataFrame, *, table: str) -> Path:
+        """Export a full numeric research panel without remapping vendor identifiers."""
+        keys = ["date", "symbol"]
+        if data[keys].isna().any().any() or data.duplicated(keys).any():
+            msg = "Missing or duplicate date/symbol in factor panel"
+            raise ValueError(msg)
+        schema = {"date": "timestamp", "symbol": "string"}
+        for name in data.columns.difference(keys):
+            if not pd.api.types.is_numeric_dtype(data[name]):
+                msg = f"Non-numeric panel field: {name}"
+                raise ValueError(msg)
+            schema[name] = "float64"
+        enforce_quality_gate(data, table, schema=schema, primary_key=keys)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return write_atomic_parquet(data, path, schema=schema)
+
 
     def write(
         self, table: str, data: pd.DataFrame, partition_value: str | None = None

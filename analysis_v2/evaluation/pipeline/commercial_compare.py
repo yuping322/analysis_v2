@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core.config import CACHE_DIR, MARKET_DATA_DIR
+from analysis_v2.core.store.manager import StoreManager
 from analysis_v2.factors.batch_compute import compute_batch_factors as compute_panel
 
 # Shared names from the old commercial comparison and current panel schemas.
@@ -174,6 +175,7 @@ def run_compute_and_compare(
             else CACHE_DIR / "temp" / "commercial_compare" / date[:4]
         )
         target = root / "factors" / date[:4]
-        target.mkdir(parents=True, exist_ok=True)
-        factors.to_parquet(target / f"factors_{date}.parquet", index=False)
+        StoreManager.export_panel(
+            target / f"factors_{date}.parquet", factors, table="commercial_factors"
+        )
     return {"factors": factors if save else None, "metrics": result}

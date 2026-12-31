@@ -85,10 +85,11 @@ class DefenseVpin10Factor(VpinBatch):
     description = "VPIN 10日桶"
 
 
-@FactorRegistry.register("defense_vpin_20", aliases=["VPIN_20", "vpin_vpin_20"])
+# Case-insensitive lookup reserves vpin_20 for the portfolio factor.
+@FactorRegistry.register("defense_vpin_20", aliases=["vpin_vpin_20"])
 class DefenseVpin20Factor(VpinBatch):
     name = "defense_vpin_20"
-    aliases = ["VPIN_20", "vpin_vpin_20"]
+    aliases = ["vpin_vpin_20"]
     description = "VPIN 20日桶"
 
 

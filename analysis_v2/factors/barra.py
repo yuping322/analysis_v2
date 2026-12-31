@@ -19,6 +19,8 @@ Barra风格因子模块 (CNE5/CNE6)
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 import numpy as np
 import pandas as pd
 
@@ -64,7 +66,8 @@ def _asof_financial(values: pd.Series, days: pd.Index) -> pd.Series:
 def _weighted_beta(stock, market, window: int, halflife: float) -> np.ndarray:
     """Exponentially weighted cross moment over the documented trailing window."""
     if halflife <= 0 or window <= 0:
-        raise ValueError("window and halflife must be positive")
+        msg = "window and halflife must be positive"
+        raise ValueError(msg)
     x = np.asarray(stock, dtype=float)
     y = np.asarray(market, dtype=float)
     result = np.full(x.size, np.nan)
@@ -180,7 +183,7 @@ class BetaFactor(FactorBase):
         market_ret = _rpct(ctx.bcast("index_close"), ctx.gl, 1).to_numpy(dtype=float)
         result = np.full(len(stock_ret), np.nan)
         boundaries = np.r_[0, np.flatnonzero(np.diff(ctx.gl)) + 1, len(stock_ret)]
-        for lo, hi in zip(boundaries[:-1], boundaries[1:]):
+        for lo, hi in pairwise(boundaries):
             result[lo:hi] = _weighted_beta(
                 stock_ret[lo:hi], market_ret[lo:hi], window, halflife
             )

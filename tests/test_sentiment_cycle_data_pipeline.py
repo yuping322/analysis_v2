@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
@@ -321,29 +322,23 @@ class TestCollectionPipeline:
         found = [s for s in scripts if s.exists()]
         assert len(found) > 0, "No sentiment-collect script found"
 
-    def test_lup_output_dir_writable(self):
-        """涨停池输出目录可写。"""
-        lup_dir = PROJ / "data_cache" / "market_data" / "limit_up_pool"
-        lup_dir.mkdir(parents=True, exist_ok=True)
-        test_file = lup_dir / ".write_test"
-        try:
+    @staticmethod
+    def _check_output_directory(path: Path) -> None:
+        # A missing production directory must stay absent. Readers treat its
+        # presence as an existing, non-empty collection, including under xdist.
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=path if path.exists() else path.parent) as probe:
+            test_file = Path(probe) / ".write_test"
             test_file.write_text("test")
             assert test_file.exists()
-            test_file.unlink()
-        except OSError as e:
-            pytest.fail(f"Limit-up pool directory not writable: {e}")
+
+    def test_lup_output_dir_writable(self):
+        """涨停池输出目录可写。"""
+        self._check_output_directory(PROJ / "data_cache" / "market_data" / "limit_up_pool")
 
     def test_tushare_output_dir_writable(self):
         """Tushare 涨停池输出目录可写。"""
-        t_dir = PROJ / "data_cache" / "market_data" / "limit_up_pool_tushare"
-        t_dir.mkdir(parents=True, exist_ok=True)
-        test_file = t_dir / ".write_test"
-        try:
-            test_file.write_text("test")
-            assert test_file.exists()
-            test_file.unlink()
-        except OSError as e:
-            pytest.fail(f"Tushare LUP directory not writable: {e}")
+        self._check_output_directory(PROJ / "data_cache" / "market_data" / "limit_up_pool_tushare")
 
     def test_daily_data_partition_format(self):
         """日频数据分区格式验证（date=YYYY-MM-DD）。"""

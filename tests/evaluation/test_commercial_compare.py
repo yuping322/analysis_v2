@@ -63,3 +63,18 @@ def test_empty_session_and_invalid_parameters():
         get_parquet_files("2025-03-01", "2025-02-28")
     with pytest.raises(ValueError, match="worker count"):
         compute_batch_factors([], "2024-01-01", n_workers=0)
+
+
+def test_panel_export_preserves_previous_result_on_bad_keys(tmp_path):
+    from analysis_v2.core.store.manager import StoreManager
+
+    panel = pd.DataFrame(
+        {"date": [pd.Timestamp("2024-01-08")], "symbol": ["000001"], "ma_5": [8.0]}
+    )
+    path = tmp_path / "panel.parquet"
+    StoreManager.export_panel(path, panel, table="commercial_factors")
+    with pytest.raises(ValueError, match="duplicate"):
+        StoreManager.export_panel(
+            path, pd.concat([panel, panel]), table="commercial_factors"
+        )
+    pd.testing.assert_frame_equal(pd.read_parquet(path), panel)

@@ -159,6 +159,8 @@ class FactorBase(ABC):
             estimated_trading_days = max(int((end - start).days * 0.7), 252)
             kwargs["count"] = estimated_trading_days + self.min_history
 
+        # The precheck narrows symbols but keeps empty columns for short histories.
+        requested_symbols = list(symbols)
         computed = {}
         errors = []
         error_lock = threading.Lock()
@@ -389,7 +391,7 @@ class FactorBase(ABC):
 
         # Futures finish out of order. Keep the API's requested symbol order
         # for both single-output and multi-output indicators.
-        for symbol in symbols:
+        for symbol in requested_symbols:
             if symbol not in computed:
                 continue
             result = computed[symbol]

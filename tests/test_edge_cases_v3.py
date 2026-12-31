@@ -16,7 +16,6 @@ from __future__ import annotations
 import io
 import json
 import logging
-import sys
 import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, PropertyMock, patch
@@ -519,58 +518,34 @@ class TestFlowNetMom20EdgeCases:
 class TestThemeConfigEdgeCases:
     """theme_config.py: missing file, empty json, bad json."""
 
-    def _write_theme_file(self, content):
-        """Write to theme_definitions.json, return original for restore."""
-        from analysis_v2.core.config import THEME_DATA_DIR
+    @pytest.fixture(autouse=True)
+    def _isolate_theme_state(self, tmp_path, monkeypatch):
+        """Keep the existing registry class and isolate all caches for this load."""
+        from analysis_v2.core import config, theme_config
+        from analysis_v2.data import theme_provider
 
-        theme_file = THEME_DATA_DIR / "theme_definitions.json"
-        original = None
-        if theme_file.exists():
-            original = theme_file.read_text(encoding="utf-8")
-        theme_file.parent.mkdir(parents=True, exist_ok=True)
-        theme_file.write_text(content, encoding="utf-8")
-        return theme_file, original
+        monkeypatch.setattr(config, "THEME_DATA_DIR", tmp_path)
+        monkeypatch.setattr(theme_provider, "THEME_DATA_DIR", tmp_path)
+        monkeypatch.setattr(theme_config, "_theme_provider", None)
+        monkeypatch.setattr(theme_config.ThemeRegistry, "_instance", None)
+        for attr in ("_instance", "_themes", "_symbol_to_themes", "_baskets"):
+            monkeypatch.setattr(theme_provider.ThemeLocalProvider, attr, None)
 
-    def _restore_theme_file(self, theme_file, original):
-        if original is not None:
-            theme_file.write_text(original, encoding="utf-8")
-        elif theme_file.exists():
-            theme_file.unlink()
-
-    def test_empty_json_file_no_crash(self):
+    def test_empty_json_file_no_crash(self, tmp_path):
         """Empty but valid JSON array in theme file doesn't crash."""
-        theme_file, original = self._write_theme_file("[]")
-        try:
-            # Clear cached modules to force re-import
-            for mod in list(sys.modules.keys()):
-                if "theme_config" in mod:
-                    del sys.modules[mod]
-            from analysis_v2.core.theme_config import ThemeRegistry
+        from analysis_v2.core.theme_config import ThemeRegistry
 
-            registry = ThemeRegistry()
-            # 空 JSON 数组本就没有主题可加载，且没有默认主题兜底
-            # （theme_provider.py 无 DEFAULT 常量）——是否有概念板块数据
-            # 属于环境相关（data_cache/temp/concept_members/ 是否存在），
-            # 断言不应绑定具体数量，只要求不抛异常即满足 "no_crash" 语义。
-            assert isinstance(registry.list_themes(), list)
-        finally:
-            self._restore_theme_file(theme_file, original)
+        (tmp_path / "theme_definitions.json").write_text("[]", encoding="utf-8")
+        registry = ThemeRegistry()
+        assert isinstance(registry.list_themes(), list)
 
-    def test_bad_json_no_crash(self):
+    def test_bad_json_no_crash(self, tmp_path):
         """Corrupted JSON doesn't crash initialization."""
-        theme_file, original = self._write_theme_file("{{{ NOT JSON {{{")
-        try:
-            for mod in list(sys.modules.keys()):
-                if "theme_config" in mod:
-                    del sys.modules[mod]
-            from analysis_v2.core.theme_config import ThemeRegistry
+        from analysis_v2.core.theme_config import ThemeRegistry
 
-            registry = ThemeRegistry()
-            # 同上：损坏的 JSON 被 ThemeLocalProvider 捕获异常后跳过加载，
-            # 没有默认主题兜底，0 主题是预期结果，"no_crash" 只要求不抛异常。
-            assert registry.list_themes() == []
-        finally:
-            self._restore_theme_file(theme_file, original)
+        (tmp_path / "theme_definitions.json").write_text("{{{ NOT JSON {{{", encoding="utf-8")
+        registry = ThemeRegistry()
+        assert registry.list_themes() == []
 
 
 # ══════════════════════════════════════════════════════════════════
