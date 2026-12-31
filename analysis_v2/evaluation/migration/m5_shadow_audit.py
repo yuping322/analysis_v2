@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 
 from analysis_v2.core import ic_core
-from analysis_v2.evaluation._factor_eval_bridge import (
+from analysis_v2.evaluation.migration._factor_eval_bridge import (
     _prepare_common_panels,
     evaluate_panel_v1,
     map_evaluation_to_legacy_fields,

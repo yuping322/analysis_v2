@@ -16,6 +16,11 @@ import warnings
 # 符号名 → (相对/绝对模块路径, 属性名)。
 # 模块路径以 "." 开头 = 相对 evaluation 包；否则视为绝对路径。
 _COMPAT: dict[str, tuple[str, str]] = {
+    # Retired file-based API, implemented by today's panel engine.
+    "get_parquet_files": (".pipeline.commercial_compare", "get_parquet_files"),
+    "get_all_symbols": (".pipeline.commercial_compare", "get_all_symbols"),
+    "compute_batch_factors": (".pipeline.commercial_compare", "compute_batch_factors"),
+    "run_compute_and_compare": (".pipeline.commercial_compare", "run_compute_and_compare"),
     # ── statistics 桶（原 evaluation/__init__.py 里 from .statistics import (...) 的全部符号） ──
     "ICResult": (".statistics", "ICResult"),
     "GroupReturnResult": (".statistics", "GroupReturnResult"),

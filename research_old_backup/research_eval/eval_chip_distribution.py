@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-_ANALYSIS_V2 = Path(__file__).resolve().parents[1]  # analysis_v2/
+_ANALYSIS_V2 = Path(__file__).resolve().parents[2] / "scripts"  # analysis_v2/
 _PROJECT = _ANALYSIS_V2.parent  # QuantGPT/
 
 sys.path.insert(0, str(_ANALYSIS_V2))

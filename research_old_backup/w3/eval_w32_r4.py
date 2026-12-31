@@ -859,7 +859,7 @@ def main():
     (out_dir / "manifest.json").write_text(
         json.dumps(
             {
-                "command": "python3 scripts/debug/eval_w32_r4.py",
+                "command": "python3 research_old_backup/w3/eval_w32_r4.py",
                 "params": {
                     "start": START,
                     "end": END,

@@ -1,32 +1,15 @@
 #!/usr/bin/env python3
-"""Beta+Alpha W3.2 R2 — 持仓数 + 信号组合 + 风控 联合网格。
+"""W3.2 R3 — 在 R2 最佳点附近精调 + 试更激进策略.
 
-R1 已知 baseline (Sharpe 全 0~0.58, 无组合跑过 v19=1.11):
-  - limup20 信号 > mom20 > mom60
-  - 月调 >> 周调
-  - composite 选股 > mktcap ≈ mom20
+R2 最佳: limup20/composite_liquid/3x7 Sharpe 0.711, AnnRet 21.1%, MaxDD -56%, 仍跑不过 v19.
 
-R2 改进方向:
-  1. 持仓数 (N_IND × N_PER): (3,3)=9 / (3,5)=15 / (5,3)=15 / (3,7)=21 / (5,5)=25 / (3,10)=30
-  2. 信号组合 (5 种):
-     - limup20 (R1 baseline)
-     - limup20 + mom20 z-score 加权 (复合)
-     - limup20 + mom60 加权
-     - limup20_today (只有今天涨停数, 不累 20d, 更敏锐)
-     - limup20_zscore (行业内相对自己历史的 z-score, 行业内涨停变多的"突破"信号)
-  3. 选股改进 (3 种):
-     - composite (R1 baseline)
-     - composite + 流动性过滤 (剔除 20d 平均成交额 bottom-20% 股)
-     - mktcap_top20_guard (要求是行业市值前 20, 避免选到垃圾股)
-  4. 风控:
-     - pos_stop_loss (组合 NAV 累计回撤 > 阈值则空仓)
-     - 行业反转过滤 (该行业 5d 涨幅 > 30% 的剔除, 避开顶背离)
-
-固定:
-  - rebal = M 月末 (R1 已验证 M >> W)
-  - universe = HS300+ZZ500 PIT
-  - 成本 = 0.0005/0.001/0.0005
-  - 时间 = 2020-01-02 ~ 2026-06-30
+R3 改进方向:
+  1) 真涨停龙头股 (不能仅按市值/动量选 — 直接选最近 20d 涨停次数最多的行业内股)
+  2) 加换手率信号 (用 turnover_rate 作"是否资金聚焦"代理, 最近 20d 行业平均换手率 z-score)
+  3) 板块信号扩展: limup_today_5d (近 5 天涨停数累计), limup_growth_5d_20d (5d vs 20d 增长率)
+  4) 跑 hs300 only universe 对照 (避免 universe 拖累)
+  5) 在 v19 ETF 路径基础上加 sector filter — 用 limup20 选 top 行业 ∩ ETF2IND
+  6) 双层选股: 先 vpt20 alpha_scores 排序行业内, 再叠加 sector 信号过滤
 """
 
 from __future__ import annotations
@@ -39,7 +22,6 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-# ── 常量 ──
 START = "2020-01-01"
 END = "2026-06-30"
 COMM = 0.0005
@@ -47,15 +29,15 @@ SLIP = 0.001
 STAMP_DUTY = 0.0005
 COST_STK = COMM * 2 + SLIP * 2 + STAMP_DUTY
 LIMIT_PCT = 0.095
-OUT_BASE = Path("data_cache/temp/backtest/w32_r2_grid")
+OUT_BASE = Path("data_cache/temp/backtest/w32_r3_grid")
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Data
+# Data — and R3 加 turnover_rate panel
 # ─────────────────────────────────────────────────────────────────────
 def load_universe_pit(conn):
     snaps = conn.execute("""
-        SELECT date, UPPER(symbol) AS s
+        SELECT date, UPPER(symbol) AS s, index_code
         FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet', union_by_name=True)
         WHERE index_code IN ('000300.SH', '000905.SH') AND date >= '2019-01-01'
     """).fetchdf()
@@ -65,6 +47,19 @@ def load_universe_pit(conn):
     universe_syms = sorted(set().union(*pit.values()))
     print(f"  HS300+ZZ500 PIT: {len(pit)} dates, {len(universe_syms)} symbols")
     return pit, universe_syms
+
+
+def load_hs300_only_pit(conn):
+    snaps = conn.execute("""
+        SELECT date, UPPER(symbol) AS s
+        FROM read_parquet('data_cache/market_data/snapshot/index_components/**/*.parquet', union_by_name=True)
+        WHERE index_code = '000300.SH' AND date >= '2019-01-01'
+    """).fetchdf()
+    pit: dict[str, set[str]] = {}
+    for _, r in snaps.iterrows():
+        pit.setdefault(str(r["date"])[:10], set()).add(str(r["s"]))
+    print(f"  HS300 PIT only: {len(pit)} dates")
+    return pit
 
 
 def load_industry_map(conn):
@@ -112,7 +107,7 @@ def load_stock_panels(conn, universe):
         chunk = universe[i : i + 80]
         cs = ", ".join(repr(s) for s in chunk)
         df = conn.execute(f"""
-            SELECT UPPER(symbol) AS s, date::DATE d, circ_mv
+            SELECT UPPER(symbol) AS s, date::DATE d, circ_mv, turnover_rate
             FROM read_parquet('data_cache/market_data/daily/daily_basic/**/*.parquet', union_by_name=True)
             WHERE UPPER(symbol) IN ({cs}) AND date >= '{START}' AND date <= '{END}'
         """).fetchdf()
@@ -126,11 +121,18 @@ def load_stock_panels(conn, universe):
         .sort_index()
         .astype(float)
     )
+    turnover = (
+        mvr[["d", "s", "turnover_rate"]]
+        .drop_duplicates(["d", "s"])
+        .pivot(index="d", columns="s", values="turnover_rate")
+        .sort_index()
+        .astype(float)
+    )
     print(
-        f"  close={panels['close'].shape} circ_mv={circ_mv.shape} "
+        f"  close={panels['close'].shape} circ_mv={circ_mv.shape} turnover={turnover.shape} "
         f"[{time.time() - t0:.1f}s]"
     )
-    return panels["close"], panels["volume"], panels["amount"], circ_mv
+    return panels["close"], panels["volume"], panels["amount"], circ_mv, turnover
 
 
 def build_industry_index_panel(close, ind_map):
@@ -157,52 +159,85 @@ def build_industry_limup(close, ind_map):
         members = [s for s in ind_map[ind_name] if s in cols]
         if len(members) < 5:
             continue
-        cnt = is_lu[members].sum(axis=1, skipna=True)
-        out[ind_name] = cnt
+        out[ind_name] = is_lu[members].sum(axis=1, skipna=True)
+    return out.dropna(axis=1, how="all")
+
+
+def build_stock_limup_count(close):
+    """每只股票过去 20d 涨停次数 (date × symbol)."""
+    ret = close.pct_change(fill_method=None)
+    is_lu = (ret >= LIMIT_PCT).astype(float)
+    return is_lu.rolling(20, min_periods=10).sum()
+
+
+def build_industry_avg_turnover(turnover, ind_map):
+    """每个行业过去 20d 平均换手率 (date × industry)."""
+    cols = turnover.columns
+    industries = sorted(ind_map.keys())
+    out = pd.DataFrame(index=turnover.index, columns=industries, dtype=float)
+    for ind_name in industries:
+        members = [s for s in ind_map[ind_name] if s in cols]
+        if len(members) < 5:
+            continue
+        avg = turnover[members].mean(axis=1, skipna=True)
+        out[ind_name] = avg.rolling(20, min_periods=10).mean()
     return out.dropna(axis=1, how="all")
 
 
 # ─────────────────────────────────────────────────────────────────────
-# 5 种信号
+# Signals (R3: 6 种)
 # ─────────────────────────────────────────────────────────────────────
-def sig_limup20(ind_idx, limup_cnt, asof):
+def sig_limup20(ind_idx, limup_cnt, ind_turn, asof):
     if asof not in limup_cnt.index:
         return pd.Series(dtype=float)
     return limup_cnt.rolling(20, min_periods=10).sum().loc[asof].dropna()
 
 
-def sig_limup60(ind_idx, limup_cnt, asof):
+def sig_limup_5d(ind_idx, limup_cnt, ind_turn, asof):
     if asof not in limup_cnt.index:
         return pd.Series(dtype=float)
-    return limup_cnt.rolling(60, min_periods=20).sum().loc[asof].dropna()
+    return limup_cnt.rolling(5, min_periods=3).sum().loc[asof].dropna()
 
 
-def sig_limup_today(ind_idx, limup_cnt, asof):
+def sig_limup_growth(ind_idx, limup_cnt, ind_turn, asof):
+    """近 5d 涨停数 vs 近 20d 涨停数 增长率."""
     if asof not in limup_cnt.index:
         return pd.Series(dtype=float)
-    return limup_cnt.loc[asof].dropna()
+    s5 = limup_cnt.rolling(5, min_periods=3).sum().loc[asof]
+    s20 = limup_cnt.rolling(20, min_periods=10).sum().loc[asof]
+    g = (s5 / 5) - (s20 / 20)  # 日均涨停数增量
+    return g.dropna()
 
 
-def sig_limup_z(ind_idx, limup_cnt, asof):
-    """行业内累计涨停数 - 行业自身历史均值, 标准差归一化."""
-    if asof not in limup_cnt.index:
+def sig_turnover(ind_idx, limup_cnt, ind_turn, asof):
+    """行业 20d 平均换手率 z-score (资金聚焦信号)."""
+    if asof not in ind_turn.index:
         return pd.Series(dtype=float)
-    roll_sum = limup_cnt.rolling(60, min_periods=30).sum()
-    s = roll_sum.loc[asof]
-    mu = roll_sum.loc[:asof].tail(120).mean()
-    sd = roll_sum.loc[:asof].tail(120).std()
+    s = ind_turn.loc[asof]
+    mu = ind_turn.loc[:asof].tail(120).mean()
+    sd = ind_turn.loc[:asof].tail(120).std()
     z = (s - mu) / sd
     return z.dropna()
 
 
-def sig_combo(ind_idx, limup_cnt, asof):
-    """limup20 z + mom20 z 等权复合."""
-    a = sig_limup20(ind_idx, limup_cnt, asof)
+def sig_limup20_plus_turn(ind_idx, limup_cnt, ind_turn, asof):
+    """limup20 z + turnover z 等权 (涨停变多 + 资金聚焦 双信号)."""
+    a = sig_limup20(ind_idx, limup_cnt, ind_turn, asof)
+    b = sig_turnover(ind_idx, limup_cnt, ind_turn, asof)
+    common = a.index.intersection(b.index)
+    if len(common) < 5:
+        return a
+    az = (a.loc[common] - a.loc[common].mean()) / a.loc[common].std()
+    bz = (b.loc[common] - b.loc[common].mean()) / b.loc[common].std()
+    return (az + bz).dropna()
+
+
+def sig_limup_growth_plus_indmom(ind_idx, limup_cnt, ind_turn, asof):
+    """limup_growth + industry 20d mom (涨停加速 + 行业已上涨)."""
+    a = sig_limup_growth(ind_idx, limup_cnt, ind_turn, asof)
     if asof not in ind_idx.index:
         return a
     b = ind_idx.pct_change(20, fill_method=None).loc[asof].dropna()
-    if a.empty or b.empty:
-        return a if not a.empty else b
     common = a.index.intersection(b.index)
     if len(common) < 5:
         return a
@@ -213,51 +248,25 @@ def sig_combo(ind_idx, limup_cnt, asof):
 
 SIGNALS = {
     "limup20": sig_limup20,
-    "limup60": sig_limup60,
-    "limup_today": sig_limup_today,
-    "limup_z": sig_limup_z,
-    "combo_limup20_mom20": sig_combo,
+    "limup5d": sig_limup_5d,
+    "limup_growth": sig_limup_growth,
+    "turn_z": sig_turnover,
+    "limup20+turn_z": sig_limup20_plus_turn,
+    "limup_growth+indmom": sig_limup_growth_plus_indmom,
 }
 
 
 # ─────────────────────────────────────────────────────────────────────
-# 3 种选股
+# Picks (R3: 4 种, 包括真涨停龙头)
 # ─────────────────────────────────────────────────────────────────────
 def _z(s):
     mu, sd = s.mean(), s.std()
     return (s - mu) / sd if sd > 0 else s * 0
 
 
-def pick_composite(close, circ_mv, amount, members, asof_y, n):
-    if asof_y not in close.index or not members:
-        return []
-    avail = [s for s in members if s in close.columns and s in circ_mv.columns]
-    if not avail:
-        return []
-    mv = circ_mv.loc[asof_y, avail].dropna()
-    if len(mv) < 5:
-        return []
-    ret20 = (
-        close[avail]
-        .pct_change(20, fill_method=None)
-        .loc[asof_y]
-        .reindex(mv.index)
-        .dropna()
-    )
-    if len(ret20) < 5:
-        return []
-    amt20 = amount[avail].rolling(20).mean().loc[asof_y].reindex(mv.index).dropna()
-    if len(amt20) < 5:
-        return []
-    common = mv.index.intersection(ret20.index).intersection(amt20.index)
-    if len(common) < 5:
-        return []
-    score = _z(mv.loc[common]) + _z(ret20.loc[common]) + _z(amt20.loc[common])
-    return score.sort_values(ascending=False).head(n).index.tolist()
-
-
-def pick_composite_liquid(close, circ_mv, amount, members, asof_y, n):
-    """composite + 流动性过滤: 剔除 20d 平均成交额 bottom-20%."""
+def pick_composite_liquid(
+    close, circ_mv, amount, turnover, stock_lu, members, asof_y, n
+):
     if asof_y not in close.index or not members:
         return []
     avail = [
@@ -271,32 +280,116 @@ def pick_composite_liquid(close, circ_mv, amount, members, asof_y, n):
     if len(amt20) < 5:
         return []
     cutoff = amt20.quantile(0.20)
-    keep = set(amt20[amt20 >= cutoff].index.tolist())
-    members2 = [s for s in avail if s in keep]
-    if len(members2) < 5:
+    avail = [s for s in avail if s in amt20.index and amt20[s] >= cutoff]
+    if len(avail) < 5:
         return []
-    return pick_composite(close, circ_mv, amount, members2, asof_y, n)
+    mv = circ_mv.loc[asof_y, avail].dropna()
+    if len(mv) < 5:
+        return []
+    ret20 = (
+        close[avail]
+        .pct_change(20, fill_method=None)
+        .loc[asof_y]
+        .reindex(mv.index)
+        .dropna()
+    )
+    amt20r = amt20.reindex(mv.index).dropna()
+    common = mv.index.intersection(ret20.index).intersection(amt20r.index)
+    if len(common) < 5:
+        return []
+    score = _z(mv.loc[common]) + _z(ret20.loc[common]) + _z(amt20r.loc[common])
+    return score.sort_values(ascending=False).head(n).index.tolist()
 
 
-def pick_mktcap_topguard(close, circ_mv, amount, members, asof_y, n):
-    """mktcap 取 top-N 但要求是行业市值 top-30 (避免选到小盘垃圾股)."""
+def pick_real_limup_leader(
+    close, circ_mv, amount, turnover, stock_lu, members, asof_y, n
+):
+    """真涨停龙头: 过去 20d 涨停次数最多的行业内股 (近来涨停多 = 龙头性)."""
+    if asof_y not in stock_lu.index or not members:
+        return []
+    avail = [s for s in members if s in stock_lu.columns and s in close.columns]
+    if not avail:
+        return []
+    cnt = stock_lu.loc[asof_y, avail].dropna()
+    if len(cnt) == 0:
+        return []
+    return cnt.sort_values(ascending=False).head(n).index.tolist()
+
+
+def pick_composite_limup_50(
+    close, circ_mv, amount, turnover, stock_lu, members, asof_y, n
+):
+    """市值 + 20d动量 + 20d成交额 + 20d涨停数 4 z 加权."""
+    if asof_y not in close.index or not members:
+        return []
+    avail = [
+        s
+        for s in members
+        if s in close.columns and s in circ_mv.columns and s in stock_lu.columns
+    ]
+    if not avail:
+        return []
+    mv = circ_mv.loc[asof_y, avail].dropna()
+    if len(mv) < 5:
+        return []
+    ret20 = (
+        close[avail]
+        .pct_change(20, fill_method=None)
+        .loc[asof_y]
+        .reindex(mv.index)
+        .dropna()
+    )
+    amt20 = amount[avail].rolling(20).mean().loc[asof_y].reindex(mv.index).dropna()
+    lu20 = (
+        stock_lu.loc[asof_y, avail].reindex(mv.index).dropna()
+        if asof_y in stock_lu.index
+        else pd.Series(dtype=float)
+    )
+    common = mv.index.intersection(ret20.index).intersection(amt20.index)
+    if lu20.size > 0:
+        common = common.intersection(lu20.index)
+    if len(common) < 5:
+        return []
+    score = _z(mv.loc[common]) + _z(ret20.loc[common]) + _z(amt20.loc[common])
+    if lu20.size > 0:
+        score = score + _z(lu20.loc[common])
+    return score.sort_values(ascending=False).head(n).index.tolist()
+
+
+def pick_top10_limup_leader(
+    close, circ_mv, amount, turnover, stock_lu, members, asof_y, n
+):
+    """先按市值取行业 top-30, 再在这些大市值股里按 20d 涨停数取 top-N (大市值龙头里的真涨停股)."""
     if asof_y not in circ_mv.index or not members:
         return []
-    avail = [s for s in members if s in circ_mv.columns and s in close.columns]
+    avail = [
+        s
+        for s in members
+        if s in circ_mv.columns and s in close.columns and s in stock_lu.columns
+    ]
     if not avail:
         return []
     mv = circ_mv.loc[asof_y, avail].dropna()
     if len(mv) < n:
         return []
     top30 = mv.sort_values(ascending=False).head(min(30, len(mv))).index.tolist()
-    # 在 top30 内做 composite 选 top-N
-    return pick_composite(close, circ_mv, amount, top30, asof_y, n)
+    cnt = (
+        stock_lu.loc[asof_y, top30].dropna()
+        if asof_y in stock_lu.index
+        else pd.Series(dtype=float)
+    )
+    if len(cnt) < n:
+        return pick_composite_liquid(
+            close, circ_mv, amount, turnover, stock_lu, top30, asof_y, n
+        )
+    return cnt.sort_values(ascending=False).head(n).index.tolist()
 
 
 PICKS = {
-    "composite": pick_composite,
-    "composite_liquid": pick_composite_liquid,
-    "mktcap_topguard": pick_mktcap_topguard,
+    "comp_liq": pick_composite_liquid,
+    "real_limup": pick_real_limup_leader,
+    "comp_4z": pick_composite_limup_50,
+    "bigcap_limup": pick_top10_limup_leader,
 }
 
 
@@ -306,18 +399,19 @@ PICKS = {
 def backtest(
     ind_index,
     limup_cnt,
+    ind_turn,
     ind_map,
     close,
     circ_mv,
     amount,
+    turnover,
+    stock_lu,
     pit,
     signal_name,
     pick_name,
     rebal="M",
     n_industries=3,
-    n_per_industry=5,
-    stop_loss_pct=None,
-    ind_rev_filter_pct=None,
+    n_per_industry=7,
 ):
     signal_fn = SIGNALS[signal_name]
     pick_fn = PICKS[pick_name]
@@ -327,17 +421,20 @@ def backtest(
         rb = pd.date_range(all_dates[0], all_dates[-1], freq="ME").intersection(
             close.index
         )
-    else:
+    elif rebal == "W":
         rb = pd.date_range(all_dates[0], all_dates[-1], freq="W-MON").intersection(
             close.index
         )
+    else:  # bi-weekly
+        weekly = pd.date_range(all_dates[0], all_dates[-1], freq="W-MON").intersection(
+            close.index
+        )
+        rb = weekly[::2]
     rebal_dates = {pd.Timestamp(d) for d in rb.values}
 
     nav = pd.Series(1.0, index=all_dates, dtype=float)
     pos: list[tuple[str, float]] = []
     holdings_log: list[dict] = []
-
-    peak = 1.0
 
     for i, t in enumerate(all_dates):
         if i == 0:
@@ -355,31 +452,13 @@ def backtest(
             nav.iloc[i] = nav.iloc[i - 1] * (1 + dr)
         else:
             nav.iloc[i] = nav.iloc[i - 1]
-        peak = max(peak, nav.iloc[i])
-
-        # 组合止损
-        if stop_loss_pct is not None and peak > 0:
-            dd = nav.iloc[i] / peak - 1
-            if dd < -stop_loss_pct:
-                pos = []
-                continue
 
         if t not in rebal_dates:
             continue
 
-        sig = signal_fn(ind_index, limup_cnt, y)
+        sig = signal_fn(ind_index, limup_cnt, ind_turn, y)
         if sig is None or len(sig) < n_industries:
             continue
-
-        # 行业反转过滤: 5d 涨幅 > ind_rev_filter_pct 的剔除 (避开顶背离)
-        if ind_rev_filter_pct is not None and y in ind_index.index:
-            r5 = ind_index.pct_change(5, fill_method=None).loc[y]
-            bad = set(r5[r5 > ind_rev_filter_pct].index)
-            sig = sig[~sig.index.isin(bad)]
-
-        if len(sig) < n_industries:
-            continue
-
         top_inds = sig.sort_values(ascending=False).head(n_industries).index.tolist()
 
         y_str = str(y)[:10]
@@ -393,7 +472,16 @@ def backtest(
             if not members:
                 continue
             try:
-                picks = pick_fn(close, circ_mv, amount, members, y, n_per_industry)
+                picks = pick_fn(
+                    close,
+                    circ_mv,
+                    amount,
+                    turnover,
+                    stock_lu,
+                    members,
+                    y,
+                    n_per_industry,
+                )
             except Exception:
                 picks = []
             for s in picks:
@@ -430,75 +518,55 @@ def backtest(
     }
 
 
-# ─────────────────────────────────────────────────────────────────────
-# Main
-# ─────────────────────────────────────────────────────────────────────
 def main():
     t0 = time.time()
     OUT_BASE.mkdir(parents=True, exist_ok=True)
     conn = duckdb.connect()
 
     print("=" * 72)
-    print(
-        "W3.2 R2 — Sector Rotation + Leader Pick 大网格 (持仓数 × 信号 × 选股 × 风控)"
-    )
+    print("W3.2 R3 — Sector Rotation + Leader Pick (扩展信号 + 真涨停龙头)")
     print("=" * 72)
     print("\n[1] Loading ...")
     pit, uni = load_universe_pit(conn)
+    hs300_pit = load_hs300_only_pit(conn)
     ind_map = load_industry_map(conn)
-    close, _volume, amount, circ_mv = load_stock_panels(conn, uni)
+    close, _volume, amount, circ_mv, turnover = load_stock_panels(conn, uni)
 
-    print("\n[2] Building industry-level signals ...")
+    print("\n[2] Building signals ...")
     ind_idx = build_industry_index_panel(close, ind_map)
     limup_cnt = build_industry_limup(close, ind_map)
+    ind_turn = build_industry_avg_turnover(turnover, ind_map)
+    stock_lu = build_stock_limup_count(close)
+    print(
+        f"  panel sizes: ind_idx={ind_idx.shape} limup_cnt={limup_cnt.shape} "
+        f"ind_turn={ind_turn.shape} stock_lu={stock_lu.shape}"
+    )
 
-    print("\n[3] Running grid search ...")
-
-    # Grid 设计:
-    # A) 持仓数网格: (3,3)=9 / (3,5)=15 / (5,3)=15 / (3,7)=21 / (5,5)=25 / (3,10)=30
-    #    × 信号 (limup20, limup_z, combo_limup20_mom20) — 3 种最佳信号
-    #    × 选股 (composite_liquid, mktcap_topguard) — 2 种
-    #    fixed M / no stop-loss / no rev filter
-    HOLDING_GRID = [(3, 3), (3, 5), (5, 3), (3, 7), (5, 5), (3, 10)]
-    SIG_GRID_A = ["limup20", "limup_z", "combo_limup20_mom20"]
-    PICK_GRID_A = ["composite_liquid", "mktcap_topguard"]
-
-    # B) 风控网格: 在最佳持仓数 (待定) 上加 stop_loss + ind_rev_filter
-    # 暂用 (3,5) 做风控试点, 跑完再做 C 网格定 best picking
-    STOP_LOSS_GRID = [None, 0.10, 0.15, 0.20]
-    REV_FILTER_GRID = [None, 0.20, 0.30]
-
+    print("\n[3] Running grid ...")
     results: dict[str, dict] = {}
     navs: dict[str, pd.Series] = {}
 
-    def run(
-        label,
-        sig_name,
-        pick_name,
-        n_ind,
-        n_per,
-        stop_loss=None,
-        rev_filter=None,
-        rebal="M",
-    ):
+    def run(label, sig, pick, n_ind, n_per, rebal="M", universe="wide"):
         print(f"  → {label} ...", end=" ", flush=True)
         t1 = time.time()
         try:
+            pit_use = pit if universe == "wide" else hs300_pit
             r = backtest(
                 ind_idx,
                 limup_cnt,
+                ind_turn,
                 ind_map,
                 close,
                 circ_mv,
                 amount,
-                pit,
-                sig_name,
-                pick_name,
+                turnover,
+                stock_lu,
+                pit_use,
+                sig,
+                pick,
                 rebal=rebal,
                 n_industries=n_ind,
                 n_per_industry=n_per,
-                stop_loss_pct=stop_loss,
-                ind_rev_filter_pct=rev_filter,
             )
             m = r["metrics"]
             print(
@@ -509,34 +577,53 @@ def main():
             results[label] = m
             navs[label] = r["nav"]
         except Exception as e:
+            import traceback
+
             print(f"ERR: {e}")
+            traceback.print_exc()
             results[label] = {"error": str(e)}
 
-    # ── A grid: 持仓数 × 信号 × 选股 ──
-    print("\n[A] 持仓数 × 信号 × 选股 网格")
-    for n_ind, n_per in HOLDING_GRID:
-        for sig in SIG_GRID_A:
-            for pick in PICK_GRID_A:
-                label = f"A_{sig}__{pick}__{n_ind}x{n_per}"
-                run(label, sig, pick, n_ind, n_per)
+    # ── A) 信号拓展: 6 信号 × pick=comp_liq × 持仓 3×7 (R2 最佳持仓数) ──
+    print("\n[A] 信号拓展 (6 信号 × comp_liq × 3×7 × 月)")
+    for sig in SIGNALS:
+        run(f"A_{sig}__comp_liq__3x7__M", sig, "comp_liq", 3, 7)
 
-    # ── B grid: 风控 ──
-    print("\n[B] 风控网格 (sig=limup20_z, pick=composite_liquid, hold=3x5)")
-    for sl in STOP_LOSS_GRID:
-        for rf in REV_FILTER_GRID:
-            label = f"B_limup_z__comp_liq__3x5__sl{sl}_rf{rf}"
-            run(label, "limup_z", "composite_liquid", 3, 5, stop_loss=sl, rev_filter=rf)
+    # ── B) 真涨停龙头: pick=real_limup × 6 信号 × 持仓 3×7 月调 ──
+    print("\n[B] 真涨停龙头 (6 信号 × real_limup × 3×7 × 月)")
+    for sig in SIGNALS:
+        run(f"B_{sig}__real_limup__3x7__M", sig, "real_limup", 3, 7)
 
-    # 输出
+    # ── C) 4z 复合选股 (mktcap+20d mom+amt+20d limup) ──
+    print("\n[C] 4z 复合选股 (6 信号 × comp_4z × 3×7 × 月)")
+    for sig in SIGNALS:
+        run(f"C_{sig}__comp_4z__3x7__M", sig, "comp_4z", 3, 7)
+
+    # ── D) 大市值真涨停: pick=bigcap_limup × 6 信号 × 持仓 3×7 月调 ──
+    print("\n[D] 大市值真涨停 (6 信号 × bigcap_limup × 3×7 × 月)")
+    for sig in SIGNALS:
+        run(f"D_{sig}__bigcap_limup__3x7__M", sig, "bigcap_limup", 3, 7)
+
+    # ── E) 调仓频率: 最佳组合做 M / W / 2W 对照 ──
+    print("\n[E] 调仓频率对照 (limup20 / comp_liq / 3×7 / wide vs hs300-only)")
+    for rebal in ["M", "W", "2W"]:
+        for uni_v in ["wide", "hs300"]:
+            label = f"E_limup20__comp_liq__3x7__{rebal}__{uni_v}"
+            run(label, "limup20", "comp_liq", 3, 7, rebal=rebal, universe=uni_v)
+
+    # ── F) 信号组合 + 4z (R3 best pick + 各种信号) ──
+    print("\n[F] 持仓数 × 4z best signal (comp_4z × 3×5/3×7/3×10 × 月)")
+    for n_per in [5, 7, 10, 15]:
+        for sig in ["limup20", "limup20+turn_z", "limup_growth+indmom"]:
+            run(f"F_{sig}__comp_4z__3x{n_per}__M", sig, "comp_4z", 3, n_per)
+
     print("\n[4] Writing outputs ...")
     ranking = sorted(
         [(k, v) for k, v in results.items() if "error" not in v],
         key=lambda x: x[1]["sharpe_ratio"],
         reverse=True,
     )
-
     ts = time.strftime("%Y%m%d_%H%M%S")
-    out_dir = OUT_BASE.parent / f"w32_r2_{ts}_{abs(hash(ts)) % 0xFFFFFF:06x}"
+    out_dir = OUT_BASE.parent / f"w32_r3_{ts}_{abs(hash(ts)) % 0xFFFFFF:06x}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     (out_dir / "result.json").write_text(
@@ -570,28 +657,25 @@ def main():
         nav_df.to_parquet(out_dir / "nav.parquet")
 
     lines = [
-        "# W3.2 R2 — Sector Rotation 大网格结果",
+        "# W3.2 R3 — Sector Rotation 大网格结果 (扩展信号 + 真涨停龙头)",
         "",
         f"- Period: {START} ~ {END}",
-        "- Universe: HS300+ZZ500 PIT",
-        "- 月度调仓，固定",
+        "- Universe: HS300+ZZ500 PIT (~800 symbols) + HS300 only 对照",
         "",
-        "## Baseline 对照",
+        "## Baseline",
         "| 配置 | Sharpe | AnnRet | MaxDD |",
         "|---|---|---|---|",
         "| v19 baseline | 1.110 | 28.5% | -35.3% |",
         "| W3.1 wide    | 1.301 | 35.9% | -27.2% |",
         "",
-        f"## 网格结果 (按 Sharpe 降序, top 30 of {len(ranking)})",
+        f"## 网格结果 (top 30 of {len(ranking)})",
         "",
         "| 排名 | 配置 | S | AnnRet | MaxDD | Calmar |",
         "|---|---|---|---|---|---|",
     ]
     for i, (k, v) in enumerate(ranking[:30], 1):
         lines.append(
-            f"| {i} | `{k}` | {v['sharpe_ratio']:.3f} | "
-            f"{v['annual_return'] * 100:.2f}% | {v['max_drawdown'] * 100:.1f}% | "
-            f"{v['calmar_ratio']:.3f} |"
+            f"| {i} | `{k}` | {v['sharpe_ratio']:.3f} | {v['annual_return'] * 100:.2f}% | {v['max_drawdown'] * 100:.1f}% | {v['calmar_ratio']:.3f} |"
         )
 
     beat_v19 = [k for k, v in ranking if v["sharpe_ratio"] > 1.110]
@@ -603,60 +687,47 @@ def main():
         f"- 跑过 W3.1 wide (S>1.301): {len(beat_w31)}/{len(ranking)}",
     ]
 
-    # 持仓数分析
     lines += [
         "",
-        "## 持仓数影响 (avg Sharpe by N)",
+        "## 选股方式对比 (avg Sharpe)",
         "",
-        "| 持仓 | 平均 S | 最佳 S |",
-        "|---|---|---|",
+        "| pick | 含义 | n | 平均 S | 最佳 S |",
+        "|---|---|---|---|---|",
     ]
-    for n_ind, n_per in HOLDING_GRID:
+    pick_summary = {
+        "comp_liq": "composite + 流动性过滤",
+        "real_limup": "20d 涨停次数最多",
+        "comp_4z": "市值+动量+成交+涨停 4z",
+        "bigcap_limup": "市值 top-30 内涨停最多",
+    }
+    for p, desc in pick_summary.items():
         shp = [
             v["sharpe_ratio"]
             for k, v in results.items()
-            if k.endswith(f"__{n_ind}x{n_per}") and "error" not in v
+            if f"__{p}__" in k and "error" not in v
         ]
         if shp:
             lines.append(
-                f"| {n_ind}×{n_per}={n_ind * n_per} | {sum(shp) / len(shp):.3f} | {max(shp):.3f} |"
+                f"| {p} | {desc} | {len(shp)} | {sum(shp) / len(shp):.3f} | {max(shp):.3f} |"
             )
-
-    lines += ["", "## 信号影响", "", "| signal | 平均 S | 最佳 S |", "|---|---|---|"]
-    for sig in SIG_GRID_A:
-        shp = [
-            v["sharpe_ratio"]
-            for k, v in results.items()
-            if k.split("__")[0].endswith(sig) and "error" not in v
-        ]
-        if shp:
-            lines.append(f"| {sig} | {sum(shp) / len(shp):.3f} | {max(shp):.3f} |")
-
-    lines += ["", "## 选股方式影响", "", "| pick | 平均 S | 最佳 S |", "|---|---|---|"]
-    for pick in PICK_GRID_A:
-        shp = [
-            v["sharpe_ratio"]
-            for k, v in results.items()
-            if pick in k and "error" not in v
-        ]
-        if shp:
-            lines.append(f"| {pick} | {sum(shp) / len(shp):.3f} | {max(shp):.3f} |")
 
     lines += [
         "",
-        "## 风控影响 (limup_z / composite_liquid / 3×5)",
+        "## 信号对比",
         "",
-        "| stop_loss / rev_filter | S / AnnRet / MaxDD |",
-        "|---|---|",
+        "| signal | n | 平均 S | 最佳 S |",
+        "|---|---|---|---|",
     ]
-    for sl in STOP_LOSS_GRID:
-        for rf in REV_FILTER_GRID:
-            label = f"B_limup_z__comp_liq__3x5__sl{sl}_rf{rf}"
-            if label in results and "error" not in results[label]:
-                v = results[label]
-                lines.append(
-                    f"| sl={sl} rf={rf} | {v['sharpe_ratio']:.3f} / {v['annual_return'] * 100:.1f}% / {v['max_drawdown'] * 100:.1f}% |"
-                )
+    for s in SIGNALS:
+        shp = [
+            v["sharpe_ratio"]
+            for k, v in results.items()
+            if k.split("__")[0].endswith(s) and "error" not in v
+        ]
+        if shp:
+            lines.append(
+                f"| {s} | {len(shp)} | {sum(shp) / len(shp):.3f} | {max(shp):.3f} |"
+            )
 
     (out_dir / "report.md").write_text("\n".join(lines))
 
@@ -668,7 +739,7 @@ def main():
     (out_dir / "manifest.json").write_text(
         json.dumps(
             {
-                "command": "python3 scripts/debug/eval_w32_r2.py",
+                "command": "python3 research_old_backup/w3/eval_w32_r3.py",
                 "params": {
                     "start": START,
                     "end": END,
@@ -689,8 +760,8 @@ def main():
     print(f"  Output: {out_dir}")
     print(f"  beat_v19: {len(beat_v19)}/{len(ranking)}")
     print(f"  beat_w31_wide: {len(beat_w31)}/{len(ranking)}")
-    print("  Top 5:")
-    for k, v in ranking[:5]:
+    print("  Top 10:")
+    for k, v in ranking[:10]:
         print(
             f"    {k}: S={v['sharpe_ratio']:.3f} R={v['annual_return'] * 100:.1f}% DD={v['max_drawdown'] * 100:.1f}%"
         )

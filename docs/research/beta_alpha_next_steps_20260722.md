@@ -141,5 +141,5 @@ analysis-v2 etf backtest --mode beta_alpha --universe hs300_zz500 \
 analysis-v2 eval conditional-ic --start 2020-01-01 --end 2026-06-30 --reference vpt20
 
 # W3.2 top-K walkforward（结果待写 doc）
-uv run python3 scripts/debug/eval_w32_walkforward.py
+uv run python3 research_old_backup/w3/eval_w32_walkforward.py
 ```

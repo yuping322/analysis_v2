@@ -85,7 +85,7 @@ analysis-v2 etf backtest --mode beta_alpha \
 
 输出落到 `data_cache/temp/backtest/<run_id>/`，含 `result.json` + `report.md` + `manifest.json`。
 
-参考脚本：`scripts/debug/eval_w31_wide_universe.py`（baseline / wide / wide+top10 三组对比）。
+参考脚本：`research_old_backup/w3/eval_w31_wide_universe.py`（baseline / wide / wide+top10 三组对比）。
 
 ---
 
@@ -455,7 +455,7 @@ uv run pytest tests/test_etf_backtest.py tests/evaluation/test_conditional_ic.py
 | `analysis_v2/backtesting/etf_backtest.py` | `compute_beta_alpha_eligibility` 公开接口（复刻内部算法） |
 | `tests/test_etf_backtest.py` | `TestUniverseMergeHelpers` 5 个测试 |
 | `tests/evaluation/test_conditional_ic.py` | 26 个单元测试 |
-| `scripts/debug/eval_w31_wide_universe.py` | W3.1 验证脚本 (223 行) |
+| `research_old_backup/w3/eval_w31_wide_universe.py` | W3.1 验证脚本 (223 行) |
 | `scripts/debug/eval_composite_alpha_v21.py` | v21 复合 alpha 验证脚本 (235 行) |
 
 ### 8.4 v19 latent bug 备忘

@@ -28,7 +28,7 @@ from scipy.stats import spearmanr
 
 warnings.filterwarnings("ignore")
 
-_THIS = Path(__file__).resolve()
+_THIS = Path(__file__).resolve().parents[2] / "scripts" / "research_eval" / Path(__file__).name
 _EVAL_DIR = _THIS.parent
 _PROJECT = _EVAL_DIR.parents[1]
 

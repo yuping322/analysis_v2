@@ -70,7 +70,7 @@ def compute_enhanced_metrics(
         df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
 
     if shadow_compare and not df.empty:
-        from analysis_v2.evaluation._factor_eval_bridge import (
+        from analysis_v2.evaluation.migration._factor_eval_bridge import (
             shadow_compare_enhanced_metrics,
         )
 

@@ -319,7 +319,7 @@ class UnifiedEvaluator:
             # ── M5 Read-Only Shadow Compare (never writes ledger or mutates cert) ──
             if shadow_compare and returns_panel:
                 try:
-                    from analysis_v2.evaluation._factor_eval_bridge import (
+                    from analysis_v2.evaluation.migration._factor_eval_bridge import (
                         shadow_compare_quality_gate,
                     )
 
@@ -419,7 +419,7 @@ class UnifiedEvaluator:
 
         self._apply_batch_gates(results)
         if shadow_compare:
-            from analysis_v2.evaluation._factor_eval_bridge import (
+            from analysis_v2.evaluation.migration._factor_eval_bridge import (
                 shadow_batch_bhy,
                 shadow_compare_quality_gate,
             )

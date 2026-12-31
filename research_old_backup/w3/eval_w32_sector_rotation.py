@@ -649,7 +649,7 @@ def main() -> None:
         ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
     ).stdout.strip()
     manifest = {
-        "command": "python3 scripts/debug/eval_w32_sector_rotation.py",
+        "command": "python3 research_old_backup/w3/eval_w32_sector_rotation.py",
         "params": {
             "start": START,
             "end": END,

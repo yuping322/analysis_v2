@@ -570,7 +570,7 @@ def evaluate_factors(
         fr = _compute_factor_returns(factor_panels, _returns_panel)
         result["factor_returns"] = fr
         if shadow_compare:
-            from analysis_v2.evaluation._factor_eval_bridge import (
+            from analysis_v2.evaluation.migration._factor_eval_bridge import (
                 shadow_compare_factor_returns,
             )
 

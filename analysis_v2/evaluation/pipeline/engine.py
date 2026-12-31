@@ -316,7 +316,7 @@ class EvaluationEngine:
             df = df.sort_values("total_score", ascending=False).reset_index(drop=True)
 
         if shadow_compare and not df.empty:
-            from analysis_v2.evaluation._factor_eval_bridge import (
+            from analysis_v2.evaluation.migration._factor_eval_bridge import (
                 shadow_batch_bhy,
                 shadow_compare_enhanced_metrics,
             )
@@ -420,7 +420,7 @@ class EvaluationEngine:
         if "ann_spread" in df.columns:
             df = df.sort_values("ann_spread", ascending=False).reset_index(drop=True)
         if shadow_compare and not df.empty:
-            from analysis_v2.evaluation._factor_eval_bridge import (
+            from analysis_v2.evaluation.migration._factor_eval_bridge import (
                 shadow_batch_bhy,
                 shadow_compare_enhanced_metrics,
             )

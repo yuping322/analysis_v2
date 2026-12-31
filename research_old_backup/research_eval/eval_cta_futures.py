@@ -37,8 +37,8 @@ IS_START, IS_END = "2022-01-01", "2024-12-31"
 OOS_START, OOS_END = "2025-01-01", "2026-07-19"
 HORIZONS = [1, 5, 20]
 
-MAIN_DIR = Path(__file__).resolve().parent.parent / "data_cache" / "futures_cta"
-OUTPUT_DIR = Path(__file__).resolve().parent.parent / "output"
+MAIN_DIR = _PROJECT_ROOT / "scripts" / "data_cache" / "futures_cta"
+OUTPUT_DIR = _PROJECT_ROOT / "scripts" / "output"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Stock index futures -> stock pool mapping for cross-correlation
@@ -49,7 +49,7 @@ INDEX_TO_POOL: dict[str, str] = {
     "IH": "sz50",
 }
 
-ETF_DIR = Path(__file__).resolve().parent.parent / "data_cache" / "etf"
+ETF_DIR = _PROJECT_ROOT / "scripts" / "data_cache" / "etf"
 
 
 # ---------------------------------------------------------------------------
@@ -187,7 +187,7 @@ def _load_stock_factors() -> dict[str, pd.DataFrame]:
 
 def _load_cross_asset_factors() -> dict[str, pd.DataFrame]:
     """Load cross-asset momentum factors for correlation comparison."""
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    sys.path.insert(0, str(_PROJECT_ROOT / "scripts"))
     try:
         from factors.cross_asset_momentum import FACTOR_REGISTRY as MOM_REG
 

@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import rankdata, spearmanr
 
-_THIS = Path(__file__).resolve()
+_THIS = Path(__file__).resolve().parents[2] / "scripts" / "research_eval" / Path(__file__).name
 _ANALYSIS_V2 = _THIS.parents[1]
 _PROJECT = _ANALYSIS_V2.parent
 sys.path.insert(0, str(_ANALYSIS_V2))

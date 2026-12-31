@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-_THIS = Path(__file__).resolve()
+_THIS = Path(__file__).resolve().parents[2] / "scripts" / "research_eval" / Path(__file__).name
 _PROJECT = _THIS.parents[2]  # QuantGPT/
 STOCKS_DIR = _PROJECT / "data" / "stocks"
 REPORT_DIR = _THIS.parent / "reports"

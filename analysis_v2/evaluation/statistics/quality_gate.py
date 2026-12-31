@@ -242,7 +242,7 @@ class QualityAnalyzer:
             recommendations=recommendations,
         )
         if shadow_compare:
-            from analysis_v2.evaluation._factor_eval_bridge import (
+            from analysis_v2.evaluation.migration._factor_eval_bridge import (
                 shadow_compare_quality_gate,
             )
 

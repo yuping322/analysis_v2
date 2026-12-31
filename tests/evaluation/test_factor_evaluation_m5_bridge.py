@@ -29,7 +29,7 @@ def _load_module(name: str, rel_path: str):
 
 
 pytest.importorskip("factor_evaluation")
-bridge = _load_module("_factor_eval_bridge", "analysis_v2/evaluation/_factor_eval_bridge.py")
+bridge = _load_module("_factor_eval_bridge", "analysis_v2/evaluation/migration/_factor_eval_bridge.py")
 ic_core = _load_module("ic_core", "analysis_v2/core/ic_core.py")
 
 
@@ -120,7 +120,7 @@ def test_enhanced_metrics_shadow_compare_preserves_legacy_output(monkeypatch):
     monkeypatch.setitem(sys.modules, "analysis_v2.core.ic_core", ic_core)
     monkeypatch.setitem(sys.modules, "analysis_v2.core.metrics", core_metrics)
     monkeypatch.setitem(sys.modules, "analysis_v2.data._error", data_error)
-    monkeypatch.setitem(sys.modules, "analysis_v2.evaluation._factor_eval_bridge", bridge)
+    monkeypatch.setitem(sys.modules, "analysis_v2.evaluation.migration._factor_eval_bridge", bridge)
     sys.modules["analysis_v2.core"].ic_core = ic_core
 
     enhanced_metrics = _load_module(
@@ -289,10 +289,10 @@ def test_m5_shadow_audit_clean_and_tie_missing_cases(monkeypatch):
         pkg.__path__ = [str(_REPO_ROOT / rel)]
         monkeypatch.setitem(sys.modules, pkg_name, pkg)
     monkeypatch.setitem(sys.modules, "analysis_v2.core.ic_core", ic_core)
-    monkeypatch.setitem(sys.modules, "analysis_v2.evaluation._factor_eval_bridge", bridge)
+    monkeypatch.setitem(sys.modules, "analysis_v2.evaluation.migration._factor_eval_bridge", bridge)
     sys.modules["analysis_v2.core"].ic_core = ic_core
 
-    audit_mod = _load_module("m5_shadow_audit", "analysis_v2/evaluation/m5_shadow_audit.py")
+    audit_mod = _load_module("m5_shadow_audit", "analysis_v2/evaluation/migration/m5_shadow_audit.py")
 
     rng = np.random.default_rng(2026)
     days = pd.bdate_range("2025-01-02", periods=25, name="date")

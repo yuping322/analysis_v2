@@ -17,7 +17,7 @@ import pandas as pd
 
 from analysis_v2.backtesting.etf_backtest import run_beta_alpha
 from analysis_v2.cli_commands.etf import _load_industry_map
-from scripts.debug.eval_w32_r5 import (
+from research_old_backup.w3.eval_w32_r5 import (
     SIGNALS,
     build_industry_limup,
     build_stock_to_industry,
