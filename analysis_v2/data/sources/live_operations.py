@@ -172,7 +172,8 @@ class NewStackLiveOperations:
 
         # akshare 互动易接口要求 6 位纯数字代码，去掉 normalize_symbol 返回的
         # 交易所后缀（跟旧栈 AKShareDataSource._normalize_symbol 行为等价）。
-        sym = normalize_symbol(symbol).split(".")[0]
+        normalized = normalize_symbol(symbol)
+        sym = normalized.split(".")[0]
         frames = []
         try:
             df_irm = ak.stock_irm_cninfo(symbol=sym)
@@ -190,7 +191,9 @@ class NewStackLiveOperations:
         except Exception:  # noqa: S110
             pass
         try:
-            df_sse = ak.stock_sns_sseinfo(symbol=sym)
+            # SSE enumerates the entire exchange before fetching questions.
+            # Shenzhen listings have no SSE profile to resolve.
+            df_sse = ak.stock_sns_sseinfo(symbol=sym) if normalized.upper().endswith(".SH") else None
             if df_sse is not None and not df_sse.empty:
                 df_sse = df_sse.rename(
                     columns={

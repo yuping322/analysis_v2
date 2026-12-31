@@ -951,11 +951,11 @@ class OperatingProfitGrowthRateFactor(FactorBase):
 # ============================================================================
 
 
-@FactorRegistry.register(
-    "sales_growth",
-)
+# sales_growth is the existing commercial alias for TTM revenue_growth.
+# Give the single-period implementation its own key regardless of import order.
+@FactorRegistry.register("sales_growth_quarterly")
 class SalesGrowthFactor(FactorBase):
-    name = "sales_growth"
+    name = "sales_growth_quarterly"
     category = "financial"
     description = (
         "营收增长率(同比) = (本期营业收入 - 去年同期营业收入) / |去年同期营业收入|"

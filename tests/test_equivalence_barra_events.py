@@ -46,14 +46,18 @@ for fname in ["barra.py", "events.py"]:
 _SKIP = {"size"}
 
 
+@pytest.fixture(autouse=True)
+def _isolated_source():
+    with DataSourceContext.temporary_data_source(MockDataSource(seed=42)):
+        yield
+
+
 def _test_equivalence(factor_name: str):
     if factor_name in _SKIP:
         pytest.skip(
             f"{factor_name}: 依赖的 market_cap 面板 compute()/compute_batch() "
             "不一致，与本次 TTM warmup 修复无关，待单独排查"
         )
-    ds = MockDataSource(seed=42)
-    DataSourceContext.set_data_source(ds)
 
     try:
         factor = FactorRegistry.get(factor_name)

@@ -982,7 +982,12 @@ class MockDataSource(MockSourceBase):
         - 市值有趋势性变化
         - 估值水平与行业特征相关
         """
-        dates = self._get_trading_dates(start_date, end_date)
+        # A narrower query must slice the same seeded history. Restarting the
+        # random walk at start_date changes values for every overlapping date.
+        dates = self._get_trading_dates(
+            min(start_date or "2020-01-01", "2020-01-01"),
+            max(end_date or "2026-12-31", "2026-12-31"),
+        )
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
@@ -1028,7 +1033,7 @@ class MockDataSource(MockSourceBase):
         # 流通市值
         circulating_cap = market_cap * chars["float_ratio"] * rng.uniform(0.98, 1.02, n)
 
-        return pd.DataFrame(
+        df = pd.DataFrame(
             {
                 "pe_ratio": np.round(pe, 2),
                 "pb_ratio": np.round(pb, 2),
@@ -1039,6 +1044,7 @@ class MockDataSource(MockSourceBase):
             },
             index=pd.DatetimeIndex(dates),
         )
+        return df.loc[start_date:end_date]
 
     def get_index_valuation(
         self,
@@ -1779,7 +1785,12 @@ class MockDataSource(MockSourceBase):
         - 波动率低于个股
         - 成交量更大
         """
-        dates = self._get_trading_dates(start_date, end_date)
+        # A narrower query must slice the same seeded history. Restarting the
+        # random walk at start_date changes values for every overlapping date.
+        dates = self._get_trading_dates(
+            min(start_date or "2020-01-01", "2020-01-01"),
+            max(end_date or "2026-12-31", "2026-12-31"),
+        )
         n = len(dates)
         if n == 0:
             return pd.DataFrame()
@@ -1829,6 +1840,7 @@ class MockDataSource(MockSourceBase):
         )
 
         df.index.name = "date"
+        df = df.loc[start_date:end_date]
 
         if count is not None:
             df = df.tail(count)

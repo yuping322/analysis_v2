@@ -67,9 +67,12 @@ OSCILLATOR_FACTOR_NAMES: list[str] = [
 ]
 
 
+_OSCILLATOR_KEYS = frozenset(name.lower() for name in OSCILLATOR_FACTOR_NAMES)
+
+
 def is_oscillator(name: str) -> bool:
     """判断因子名是否属于 oscillator 类 (供 IC eval / daily batch 跳过用)。"""
-    return name in OSCILLATOR_FACTOR_NAMES
+    return name.lower() in _OSCILLATOR_KEYS
 
 
 # `mark_oscillators_deprecated()` / `assert_all_oscillators_deprecated()`

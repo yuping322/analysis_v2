@@ -22,7 +22,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..core.utils import safe_divide
+from ..core.utils import calc_ttm, safe_divide
 from ._vectorize import get_or_create_ctx, vec_to_wide
 from .base import FactorBase, FactorRegistry
 
@@ -55,6 +55,30 @@ def _calc_yoy_growth_quarter_aware(series: pd.Series) -> pd.Series:
 # =====================================================================
 
 
+def _asof_financial(values: pd.Series, days: pd.Index) -> pd.Series:
+    """Use the last report published by each trading date, never a future one."""
+    known = values.loc[values.index.notna()].dropna().sort_index(kind="stable")
+    return known.loc[~known.index.duplicated(keep="last")].reindex(days, method="ffill")
+
+
+def _weighted_beta(stock, market, window: int, halflife: float) -> np.ndarray:
+    """Exponentially weighted cross moment over the documented trailing window."""
+    if halflife <= 0 or window <= 0:
+        raise ValueError("window and halflife must be positive")
+    x = np.asarray(stock, dtype=float)
+    y = np.asarray(market, dtype=float)
+    result = np.full(x.size, np.nan)
+    if x.size < window:
+        return result
+    valid = np.isfinite(x) & np.isfinite(y)
+    # convolve applies the first coefficient to the most recent return.
+    weights = np.exp2(-np.arange(window) / halflife)
+    cross = np.convolve(np.where(valid, x * y, 0.0), weights, mode="valid")
+    second = np.convolve(np.where(valid, y**2, 0.0), weights, mode="valid")
+    np.divide(cross, second, out=result[window - 1 :], where=second > 0)
+    return result
+
+
 @FactorRegistry.register("beta", aliases=["beta", "Beta", "贝塔"])
 class BetaFactor(FactorBase):
     """CAPM Beta因子，使用指数加权协方差/方差，半衰期63日，窗口252日。"""
@@ -62,6 +86,7 @@ class BetaFactor(FactorBase):
     name = "beta"
     category = "barra"
     min_data_count = 252
+    min_history = 252
     description = "CAPM贝塔（指数加权，半衰期63，窗口252）"
     detail = (
         "数据来源：get_stock_daily（个股日线close），get_index_daily（沪深300指数日线close，默认000300.SH）\n"
@@ -85,7 +110,8 @@ class BetaFactor(FactorBase):
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")
-        need_count = (count + window if count else window + 10) + 20
+        output_count = count or window + 30
+        need_count = output_count + window
 
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count, adjust="qfq"
@@ -111,17 +137,11 @@ class BetaFactor(FactorBase):
         stock_returns = stock_returns.loc[common_idx]
         market_returns = market_returns.loc[common_idx]
 
-        covariance = (stock_returns * market_returns).ewm(halflife=halflife).mean()
-        market_variance = (market_returns**2).ewm(halflife=halflife).mean()
-
-        beta = safe_divide(covariance, market_variance)
-
-        # EWMA values are valid from the start; no need to trim
-
-        if count is not None and count > 0:
-            beta = beta.tail(count)
-
-        return beta
+        beta = pd.Series(
+            _weighted_beta(stock_returns, market_returns, window, halflife),
+            index=common_idx,
+        )
+        return beta.tail(output_count)
 
     def compute_batch(
         self,
@@ -133,31 +153,37 @@ class BetaFactor(FactorBase):
         **kwargs,
     ) -> pd.DataFrame:
         """向量化批量计算 Beta 因子（PanelContext 版本）。"""
+        window = int(kwargs.get("window", 252))
+        if not start_date and not kwargs.get("count"):
+            kwargs["count"] = window + 30
+        context_args = dict(kwargs)
+        if kwargs.get("count"):
+            context_args["count"] = int(kwargs["count"]) + window
         ctx = get_or_create_ctx(
             _ctx,
             symbols,
             end_date,
             start_date,
             self.data_source,
-            self.min_history,
-            **kwargs,
+            window,
+            **context_args,
         )
         from analysis_v2.indicators.kernels.group_rolling import (
             pct_change as _rpct,
         )
-        from analysis_v2.indicators.kernels.group_rolling import (
-            rolling_ewm_alpha as _rewm,
-        )
-
-        halflife = int(kwargs.get("halflife", 63))
-        alpha = 2.0 / (halflife + 1)
-
-        stock_ret = _rpct(ctx.close, ctx.gl, 1).to_numpy(dtype=float)
+        halflife = float(kwargs.get("halflife", 63))
+        if ctx.daily is None or ctx.daily.empty:
+            return pd.DataFrame(columns=symbols, dtype=float)
+        # Preserve daily prices at source precision. The cached float32 close
+        # loses information in small returns near zero beta.
+        stock_ret = _rpct(ctx.daily["close"].to_numpy(dtype=float), ctx.gl, 1).to_numpy(dtype=float)
         market_ret = _rpct(ctx.bcast("index_close"), ctx.gl, 1).to_numpy(dtype=float)
-
-        cov = _rewm(stock_ret * market_ret, ctx.gl, alpha, 1).to_numpy(dtype=float)
-        var = _rewm(market_ret**2, ctx.gl, alpha, 1).to_numpy(dtype=float)
-        result = np.where(var != 0, cov / var, np.nan)
+        result = np.full(len(stock_ret), np.nan)
+        boundaries = np.r_[0, np.flatnonzero(np.diff(ctx.gl)) + 1, len(stock_ret)]
+        for lo, hi in zip(boundaries[:-1], boundaries[1:]):
+            result[lo:hi] = _weighted_beta(
+                stock_ret[lo:hi], market_ret[lo:hi], window, halflife
+            )
 
         return vec_to_wide(result, ctx, symbols, start_date, self.name, **kwargs)
 
@@ -417,7 +443,8 @@ class ResidualVolatilityFactor(FactorBase):
         **kwargs,
     ) -> pd.Series:
         count = kwargs.get("count")
-        need_count = (count + window if count else window + 10) + 20
+        # Include the preceding close for the first of the window returns.
+        need_count = (count + window if count else window + 10) + 21
 
         df = self.data_source.get_stock_daily(
             symbol, end_date=end_date, count=need_count, adjust="qfq"
@@ -470,7 +497,7 @@ class ResidualVolatilityFactor(FactorBase):
             0.74 * daily_std + 0.16 * cumulative_range + 0.10 * historical_sigma
         )
 
-        residual_vol = residual_vol.iloc[window - 1 :]
+        residual_vol = residual_vol.iloc[window :]
 
         if count is not None and count > 0:
             residual_vol = residual_vol.tail(count)
@@ -899,18 +926,14 @@ class EarningsYieldFactor(FactorBase):
 
         net_profit = fin_df["net_profit"].astype(float)
 
-        common_idx = net_profit.index.intersection(market_cap.index)
-        if len(common_idx) == 0:
-            return pd.Series(dtype=float)
-
-        net_profit = net_profit.loc[common_idx]
-        market_cap = market_cap.loc[common_idx]
-
-        # Use TTM (trailing 4 quarters) if available, otherwise annualize single quarter
-        if len(net_profit) >= 4:
-            annualized_profit = net_profit.rolling(window=4, min_periods=1).sum()
-        else:
-            annualized_profit = net_profit * 4
+        # Mainland financial statements are cumulative within the fiscal
+        # year. Use all four reports before aligning to trading days.
+        annualized_profit = calc_ttm(net_profit)
+        if "pub_date" in fin_df:
+            annualized_profit.index = pd.to_datetime(
+                fin_df["pub_date"].reindex(annualized_profit.index)
+            )
+        annualized_profit = _asof_financial(annualized_profit, market_cap.index)
         earnings_yield = safe_divide(annualized_profit, market_cap)
 
         if end_date:
@@ -942,6 +965,7 @@ class EarningsYieldFactor(FactorBase):
             self.data_source,
             self.min_history,
             include_valuation=True,
+            include_financial=True,
             **kwargs,
         )
         market_cap = ctx.val("market_cap")
@@ -1009,7 +1033,11 @@ class BookToPriceFactor(FactorBase):
         if total_equity is None:
             return pd.Series(dtype=float)
 
-        total_equity = total_equity.reindex(market_cap.index).ffill()
+        # Announcements on non-trading days become visible on the next
+        # session. Dropping them before forward fill loses an entire quarter.
+        if "pub_date" in fin_df:
+            total_equity.index = pd.to_datetime(fin_df["pub_date"])
+        total_equity = _asof_financial(total_equity, market_cap.index)
         common_idx = total_equity.dropna().index.intersection(market_cap.dropna().index)
         if len(common_idx) == 0:
             return pd.Series(dtype=float)

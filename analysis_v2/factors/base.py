@@ -387,7 +387,12 @@ class FactorBase(ABC):
         sub_columns = None
         first_non_empty_seen = False
 
-        for symbol, result in computed.items():
+        # Futures finish out of order. Keep the API's requested symbol order
+        # for both single-output and multi-output indicators.
+        for symbol in symbols:
+            if symbol not in computed:
+                continue
+            result = computed[symbol]
             if isinstance(result, pd.DataFrame) and not result.empty:
                 if not first_non_empty_seen:
                     sub_columns = result.columns.tolist()
@@ -962,8 +967,14 @@ class FactorRegistry:
     @classmethod
     def _post_register(cls, instance: FactorBase, name: str) -> None:
         """Post-registration checks (e.g. cycle detection)."""
+        from analysis_v2.core.oscillator_set import is_oscillator
+
         from .compound import CompoundExpressionFactor, _check_dependency_cycles
 
+        # Cached panels and dynamically generated indicator columns may be
+        # registered after the first sweep, sometimes with lowercase names.
+        if is_oscillator(name) and instance.status == "active":
+            instance.status = "deprecated"
         if isinstance(instance, CompoundExpressionFactor):
             _check_dependency_cycles(name)
 

@@ -470,13 +470,15 @@ def load_broadcast_columns(
             result.update(_broadcast_to_ref(news, daily_ref, "news_"))
 
     if include_index:
+        # Include the warmup rows of the price panel for rolling exposures.
+        index_start = _date_str(pd.Timestamp(daily_ref["date"].min())) if not daily_ref.empty else start_str
         index_codes = ["000300.SH", "000001.SH"]
         frames: list[pd.DataFrame] = []
         for code in index_codes:
             try:
                 idf = data_source.get_index_daily(
                     code,
-                    start_date=start_str,
+                    start_date=index_start,
                     end_date=end_str,
                 )
             except API_EXCEPTIONS:

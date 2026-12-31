@@ -339,18 +339,19 @@ class TestPhase2IndividualTimeout:
             raise KeyboardInterrupt
 
         shutdown_kwargs_list: list[dict] = []
-        original_shutdown = ThreadPoolExecutor.shutdown
-
-        def _track_shutdown(self, *args, **kwargs):
-            shutdown_kwargs_list.append(kwargs)
-            return original_shutdown(self, *args, **kwargs)
+        # Observe the executor under test only. An unrelated worker may
+        # legitimately shut down a private pool while this patch is active.
+        class TrackingExecutor(ThreadPoolExecutor):
+            def shutdown(self, *args, **kwargs):
+                shutdown_kwargs_list.append(kwargs)
+                return super().shutdown(*args, **kwargs)
 
         with (
             patch(
                 "analysis_v2.factor_batch._phase_compute._phase2_multi_date",
                 _raise_keyboard,
             ),
-            patch.object(ThreadPoolExecutor, "shutdown", _track_shutdown),
+            patch("analysis_v2.factor_batch._phase_compute.ThreadPoolExecutor", TrackingExecutor),
         ):
             try:
                 _phase2_individual(
